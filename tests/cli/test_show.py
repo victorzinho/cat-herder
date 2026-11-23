@@ -56,7 +56,7 @@ def test_warns_when_answering_from_the_local_copy(jira_api: JiraApi, capsys: Cap
 
 @pytest.mark.parametrize(('key', 'reachable', 'error'), [
         pytest.param('SAT-9', True, 'cat-herder: SAT-9 is not in its source\n', id='not-in-source'),
-        pytest.param('SAT-7', False,'cat-herder: jira unreachable, and SAT-7 has no local copy\n',
+        pytest.param('SAT-7', False, 'cat-herder: jira unreachable, and SAT-7 has no local copy\n',
                      id='unreachable-no-local-copy'),
         pytest.param('SAT', True, 'cat-herder: SAT is not a ticket key, such as SAT-7\n', id='not-a-key'),
 ])

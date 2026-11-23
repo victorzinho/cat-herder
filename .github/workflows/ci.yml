@@ -2,11 +2,10 @@ name: CI
 
 on:
   push:
-  pull_request:
 
 permissions:
   contents: read
 
 jobs:
   ci:
-    uses: victorzinho/bosun/.github/workflows/python-uv-ci.yml@v0.1.0rc1
+    uses: victorzinho/bosun/.github/workflows/python-uv-ci.yml@v0.1.0rc3

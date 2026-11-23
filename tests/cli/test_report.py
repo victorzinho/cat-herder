@@ -106,4 +106,3 @@ def test_report_sprint_fails_for_a_sprint_it_doesnt_have(capsys: pytest.CaptureF
     # THEN
     assert exit_code == 1
     assert capsys.readouterr().err == 'cat-herder report sprint: no sprint is called Sprint 9\n'
-

@@ -13,7 +13,9 @@ With it, you can:
 
 ## Quick setup
 
-Save this as `~/.config/cat-herder/config.yaml`, changing the values to match your own setup. It covers one Jira space, one Toggl project and one repository.
+Install it with `uv tool install git+https://github.com/victorzinho/cat-herder`.
+
+Then save this as `~/.config/cat-herder/config.yaml`, changing the values to match your own setup. It covers one Jira space, one Toggl project and one repository.
 
 ```yaml
 data_dir: ~/.local/share/cat-herder
@@ -60,6 +62,7 @@ Then run `cat-herder --help` to see everything it can do.
 
 ## Development
 
+Clone [bosun](https://github.com/victorzinho/bosun) as `~/.config/bosun`; the justfile imports its recipes.
 `just --list` shows the tasks. `just verify` runs what CI runs.
 
 - Every meaningful commit adds to `## Unreleased` in `CHANGELOG.md`.

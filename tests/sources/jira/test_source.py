@@ -502,4 +502,3 @@ def _source(
 ) -> TicketSource:
     client = JiraClient(config.url, lambda: ('ana@example.com', 'token'), transport=httpx.MockTransport(jira_api))
     return JiraSource(config, client)
-

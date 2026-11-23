@@ -385,4 +385,3 @@ def _warn_local_copy(
         local_copy = 'was never synced'
     detail = f': {error}' if error else ''
     _logger.warning('%s %s, %s %s%s', source, problem, read, local_copy, detail)
-
