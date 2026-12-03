@@ -8,7 +8,8 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from cat_herder.domain.config import Config, TicketOrigin
-from cat_herder.domain.ticket import AllowedValues, Change, Comment, Link, Sprint, Ticket, TicketSummary, sprint_ids
+from cat_herder.domain.sprint import Sprint
+from cat_herder.domain.ticket import AllowedValues, Change, Comment, Link, Ticket, TicketSummary, sprint_ids
 from cat_herder.store.yaml_format import NO_TIME_SOURCE, Block, dump, hours, load, number, timestamp
 
 _SCHEMA: dict[str, Any] = yaml.safe_load(files('cat_herder.cli').joinpath('schemas', 'ticket.schema.yaml').read_text())
@@ -30,14 +31,14 @@ def ticket_to_yaml(
     spent_hours: float | None = None,
     brief: bool = False,
     changes: bool = False,
-    sprint_names: Mapping[str, str] | None = None,
+    sprint_name_by_id: Mapping[str, str] | None = None,
 ) -> str:
     """The ticket in the ticket schema's shape. brief leaves out comments and attachments; changes adds Changes.
 
     The key is qualified, as in jira:SAT-7, when its space is in several ticket sources. Changes name sprints by
-    sprint_names, the source's sprint names by ID, or by ID if missing there.
+    sprint_name_by_id, the source's sprint names by ID; a sprint missing there shows its ID.
     """
-    return dump(_shown(ticket, config, spent_hours, brief, changes, sprint_names or {}))
+    return dump(_shown(ticket, config, spent_hours, brief, changes, sprint_name_by_id or {}))
 
 
 def tickets_to_yaml(tickets: Iterable[Ticket], config: Config) -> str:
@@ -135,7 +136,7 @@ def edited_ticket(
     ticket: Ticket,
     config: Config,
     sprint_by_name: Mapping[str, Sprint],
-    sprint_names: Mapping[str, str],
+    sprint_name_by_id: Mapping[str, str],
 ) -> Ticket:
     """The ticket with the fields in the document that differ from it.
 
@@ -144,13 +145,15 @@ def edited_ticket(
         ticket: the ticket as its source has it.
         config: the people and projects to read the document with.
         sprint_by_name: the source's sprints that the document can name.
-        sprint_names: the source's sprint names by ID, which its Changes are shown with.
+        sprint_name_by_id: the source's sprint names by ID, which its Changes are shown with.
 
     Raises:
         TicketYamlError: if a read-only field differs, or the document names a person, sprint or custom field
             that can't be written.
     """
-    shown = _shown(ticket, config, spent_hours=None, brief=False, changes=True, sprint_names=sprint_names)
+    shown = _shown(
+        ticket, config, spent_hours=None, brief=False, changes=True, sprint_name_by_id=sprint_name_by_id
+    )
     different = {
         name: value
         for name, value in document.items()
@@ -211,7 +214,7 @@ def edit_template(ticket: Ticket, config: Config, allowed_values: AllowedValues)
     The parent and the links have only the fields that can be written. Comments are as in create_template, but the
     statuses, which are those the ticket can go to now unless they come from the local copy.
     """
-    shown = _shown(ticket, config, spent_hours=None, brief=True, changes=False, sprint_names={})
+    shown = _shown(ticket, config, spent_hours=None, brief=True, changes=False, sprint_name_by_id={})
     document = {name: shown[name] for name in _WRITABLE if name != 'project'}
     document['parent'] = {'key': shown['parent']['key']} if shown['parent'] else None
     document['links'] = [{end: link[end] for end in ('from', 'relation', 'to')} for link in shown['links']]
@@ -225,7 +228,7 @@ def _shown(
     spent_hours: float | None,
     brief: bool,
     changes: bool,
-    sprint_names: Mapping[str, str],
+    sprint_name_by_id: Mapping[str, str],
 ) -> dict[str, Any]:
     project = config.project_of_ticket(ticket)
     document: dict[str, Any] = {
@@ -262,8 +265,8 @@ def _shown(
             for attachment in ticket.attachments
         ]
     if changes:
-        names = dict(sprint_names) | {sprint.id: sprint.name for sprint in ticket.sprints}
-        document['changes'] = [_change(config, ticket.source, change, names) for change in ticket.changes]
+        name_by_id = dict(sprint_name_by_id) | {sprint.id: sprint.name for sprint in ticket.sprints}
+        document['changes'] = [_change(config, ticket.source, change, name_by_id) for change in ticket.changes]
     return document
 
 
@@ -421,14 +424,14 @@ def _comment(config: Config, source: str, comment: Comment) -> Block:
     return Block(author=config.person_name(source, comment.author), date=timestamp(comment.created), body=comment.body)
 
 
-def _change(config: Config, source: str, change: Change, sprint_names: Mapping[str, str]) -> Block:
+def _change(config: Config, source: str, change: Change, sprint_name_by_id: Mapping[str, str]) -> Block:
     before, after = change.before, change.after
     if change.field == 'assignee':
         before = config.person_name(source, before) if before else None
         after = config.person_name(source, after) if after else None
     if change.field == 'sprints':
-        before = ', '.join(sprint_names.get(each, each) for each in sprint_ids(before)) or None
-        after = ', '.join(sprint_names.get(each, each) for each in sprint_ids(after)) or None
+        before = ', '.join(sprint_name_by_id.get(each, each) for each in sprint_ids(before)) or None
+        after = ', '.join(sprint_name_by_id.get(each, each) for each in sprint_ids(after)) or None
     return Block(
         {
             'field': change.field,

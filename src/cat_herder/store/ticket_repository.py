@@ -7,17 +7,7 @@ from sqlalchemy import Column, ForeignKey, Integer, Table, UniqueConstraint, and
 from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from cat_herder.domain.config import TicketOrigin
-from cat_herder.domain.ticket import (
-    AllowedValues,
-    Attachment,
-    Change,
-    Comment,
-    Link,
-    SprintState,
-    Ticket,
-    TicketSummary,
-    key_order,
-)
+from cat_herder.domain.ticket import AllowedValues, Attachment, Change, Comment, Link, Ticket, TicketSummary, key_order
 from cat_herder.store.base import Base
 from cat_herder.store.sprint_repository import SprintRepository, SprintRow, sprint_to_domain
 from cat_herder.store.yaml_format import number
@@ -162,7 +152,6 @@ class TicketRepository:
         origins: Collection[TicketOrigin],
         statuses: Collection[str] = (),
         sprint_name: str | None = None,
-        sprint_state: SprintState | None = None,
         assignee_by_source: Mapping[str, str] | None = None,
         updated_since: datetime | None = None,
     ) -> list[Ticket]:
@@ -175,8 +164,6 @@ class TicketRepository:
             query = query.where(TicketRow.status.in_(statuses))
         if sprint_name:
             query = query.where(TicketRow.sprints.any(SprintRow.name == sprint_name))
-        if sprint_state:
-            query = query.where(TicketRow.sprints.any(SprintRow.state == sprint_state.value))
         if assignee_by_source is not None:
             assigned = (
                 and_(TicketRow.source == source, TicketRow.assignee == identity)

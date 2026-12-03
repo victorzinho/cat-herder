@@ -141,7 +141,7 @@
             "id": 42,
             "name": "All Sprint 1",
             "state": "closed",
-            "boardId": 7,
+            "boardId": 6,
             "startDate": "2026-10-20T08:00:00.000Z",
             "endDate": "2026-11-03T12:00:00.000Z",
             "completeDate": "2026-11-03T15:00:00.000Z"

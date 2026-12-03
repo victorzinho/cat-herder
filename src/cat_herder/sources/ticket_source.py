@@ -1,6 +1,8 @@
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
+from cat_herder.domain.sprint import Sprint
 from cat_herder.domain.ticket import AllowedValues, Ticket
 
 
@@ -22,10 +24,17 @@ class TicketSource(Protocol):
         """
         ...
 
-    def fetch_tickets(self, space: str, updated_since: datetime | None) -> list[Ticket]:
-        """Fetch the space's tickets updated since then, or all of them, each as fetch_ticket would.
+    def fetch_tickets(
+        self,
+        space: str | None = None,
+        sprint_id: str | None = None,
+        updated_since: datetime | None = None
+    ) -> list[Ticket]:
+        """Fetch the tickets in the space, held by the sprint, or both, updated since then, or all of them, each as
+        fetch_ticket would. A sprint's tickets can be from any space.
 
         Raises:
+            ValueError: without a space or a sprint.
             SourceUnreachable: if the source can't be reached.
             SourceError: if the source answers with an error.
         """
@@ -104,5 +113,68 @@ class TicketSource(Protocol):
             SourceUnreachable: if the source can't be reached.
             TicketNotFound: if the source has no ticket with that key.
             SourceError: if the source answers with any other error.
+        """
+        ...
+
+    def fetch_sprints(self) -> list[Sprint]:
+        """Fetch the sprints the source's config names. None if it names none.
+
+        Raises:
+            SourceUnreachable: if the source can't be reached.
+            SourceError: if the source answers with an error.
+        """
+        ...
+
+    def fetch_sprint(self, sprint_id: str) -> Sprint:
+        """Fetch the sprint as the source has it now.
+
+        Raises:
+            SourceUnreachable: if the source can't be reached.
+            SourceError: if the source has no sprint with that ID, or answers with any other error.
+        """
+        ...
+
+    def update_sprint(
+        self,
+        sprint_id: str,
+        name: str | None = None,
+        goal: str | None = None,
+        start: datetime | None = None,
+        planned_end: datetime | None = None,
+    ) -> Sprint:
+        """Write the fields given to the sprint, and return it as the source has it after.
+
+        A field left as None stays as it is.
+
+        Raises:
+            SourceUnreachable: if the source can't be reached.
+            SourceError: if the source has no sprint with that ID, doesn't take a value, or answers with any other
+                error.
+        """
+        ...
+
+    def start_sprint(self, sprint_id: str, start: datetime, planned_end: datetime) -> Sprint:
+        """Start the sprint with those dates, and return it as the source has it after.
+
+        Raises:
+            SourceUnreachable: if the source can't be reached.
+            SourceError: if the source has no sprint with that ID, doesn't start it, or answers with any other error.
+        """
+        ...
+
+    def close_sprint(self, sprint_id: str) -> Sprint:
+        """End the sprint, and return it as the source has it after. Where its tickets go is up to the source.
+
+        Raises:
+            SourceUnreachable: if the source can't be reached.
+            SourceError: if the source has no sprint with that ID, doesn't end it, or answers with any other error.
+        """
+        ...
+
+    def move_tickets(self, keys: Sequence[str], sprint_id: str | None) -> None:
+        """Move the tickets into the given sprint, or the backlog if None.
+
+        Raises:
+            MoveIncomplete: if a call fails, with the keys moved before it and the keys not moved.
         """
         ...

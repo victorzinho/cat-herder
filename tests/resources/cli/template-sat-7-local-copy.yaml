@@ -25,7 +25,7 @@ custom_fields:
 # The parent ticket. To change it, provide only `key`, as `{key: SAT-2}`.
 parent: {key: SAT-2}
 # Names of the ticket's sprints. Replaced whole when edited.
-# Not ended: All Sprint 2, All Sprint 3
+# Not ended: All Sprint 2, All Sprint 3, All Sprint 4
 sprints: [All Sprint 1, All Sprint 2]
 # Replaced whole when edited.
 # In the local copy: backend

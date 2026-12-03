@@ -2,7 +2,7 @@ import argparse
 from collections.abc import Mapping
 from pathlib import Path
 
-from cat_herder.cli.local_copy import sync_local_copy
+from cat_herder.cli.factory import new_sync_service
 from cat_herder.domain.config import Config
 from cat_herder.store.database import database_session, open_database
 
@@ -19,6 +19,6 @@ def run(args: argparse.Namespace, config: Config, environ: Mapping[str, str], cw
         The exit code.
     """
     with database_session(open_database(config.data_dir)) as session:
-        sync_local_copy(config, session, environ, args.force_fetch)
+        new_sync_service(config, environ, session).sync(args.force_fetch)
     print('Sync done.')
     return 0

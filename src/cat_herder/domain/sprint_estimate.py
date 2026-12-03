@@ -1,7 +1,8 @@
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 
-from cat_herder.domain.ticket import Sprint, Ticket
+from cat_herder.domain.sprint import Sprint
+from cat_herder.domain.ticket import Ticket
 from cat_herder.domain.time_entry import TimeEntry
 
 # How long after a sprint starts its tickets' estimates can still change without counting as re-estimates.

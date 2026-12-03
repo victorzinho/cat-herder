@@ -1,4 +1,5 @@
 sprint: All Sprint 2
+goal: null
 start: '2026-11-03T16:00:00Z'
 end: '2026-11-17T12:00:00Z'
 now: '2026-11-10T12:00:00Z'
@@ -14,6 +15,7 @@ projects:
       others: 0
     closed:
       done: {tickets: 0, points: 0}
+      discarded: {tickets: 0, points: 0}
     left:
       capacity:
         total_hours: 10
@@ -37,6 +39,7 @@ total:
     others: 0
   closed:
     done: {tickets: 0, points: 0}
+    discarded: {tickets: 0, points: 0}
   left:
     capacity:
       total_hours: 20

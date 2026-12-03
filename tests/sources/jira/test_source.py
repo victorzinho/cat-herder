@@ -9,21 +9,17 @@ import httpx
 import pytest
 
 from cat_herder.domain.config import JiraSourceConfig
-from cat_herder.domain.ticket import (
-    Attachment,
-    Comment,
-    Link,
-    Sprint,
-    SprintState,
-    Ticket,
-    TicketSummary,
+from cat_herder.domain.sprint import Sprint, SprintState
+from cat_herder.domain.ticket import Attachment, Comment, Link, Ticket, TicketSummary
+from cat_herder.sources.errors import (
+    SourceError,
+    SourceUnreachable,
+    TicketNotFound,
+    WriteIncomplete,
 )
-from cat_herder.sources.errors import SourceError, SourceUnreachable, TicketNotFound, WriteIncomplete
-from cat_herder.sources.jira.client import JiraClient
-from cat_herder.sources.jira.source import JiraSource
 from cat_herder.sources.ticket_source import TicketSource
 from tests.helpers import new_change, new_link, new_sprint, new_ticket, parse
-from tests.jira_api import JIRA_CONFIG, JiraApi
+from tests.jira_api import JIRA_CONFIG, JiraApi, jira_source
 
 ANA_EDIT = parse('2026-10-21T08:00:00Z')
 VICTOR_EDIT = parse('2026-10-22T07:30:00Z')
@@ -184,7 +180,7 @@ def test_fetch_tickets_maps_the_spaces_tickets_as_fetch_ticket_does() -> None:
     sat_7 = cut.fetch_ticket('SAT-7')
 
     # WHEN
-    tickets = cut.fetch_tickets('SAT', None)
+    tickets = cut.fetch_tickets(space='SAT')
 
     # THEN
     assert [ticket.key for ticket in tickets] == ['SAT-7', 'SAT-8', 'SAT-10']
@@ -199,7 +195,7 @@ def test_fetch_tickets_asks_only_for_tickets_updated_since() -> None:
     updated_since = datetime.now(UTC) - timedelta(minutes=10)
 
     # WHEN
-    cut.fetch_tickets('SAT', updated_since)
+    cut.fetch_tickets(space='SAT', updated_since=updated_since)
 
     # THEN a minute of margin, and possibly another one passing during the test
     jql = json.loads(jira_api.requests[0].content)['jql']
@@ -500,5 +496,4 @@ def test_writes_raise_ticket_not_found_for_a_ticket_jira_doesnt_have() -> None:
 def _source(
     jira_api: Callable[[httpx.Request], httpx.Response], config: JiraSourceConfig = JIRA_CONFIG
 ) -> TicketSource:
-    client = JiraClient(config.url, lambda: ('ana@example.com', 'token'), transport=httpx.MockTransport(jira_api))
-    return JiraSource(config, client)
+    return jira_source(jira_api, config)

@@ -1,19 +1,22 @@
 import math
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from urllib.parse import quote
 
 from cat_herder.domain.config import JiraSourceConfig
-from cat_herder.domain.ticket import AllowedValues, CustomValue, Link, Sprint, SprintState, Ticket
-from cat_herder.sources.errors import SourceError, SourceUnreachable, TicketNotFound, WriteIncomplete
+from cat_herder.domain.sprint import Sprint, SprintState
+from cat_herder.domain.ticket import AllowedValues, CustomValue, Link, Ticket
+from cat_herder.sources.errors import MoveIncomplete, SourceError, SourceUnreachable, TicketNotFound, WriteIncomplete
 from cat_herder.sources.jira import mapping
 from cat_herder.sources.jira.adf import markdown_to_adf
 from cat_herder.sources.jira.client import JiraClient, JiraNotFound, JsonObject
 
 PAGE_SIZE = 100
+# The most tickets Jira Software moves to a sprint, or to the backlog, in one call.
+MOVE_SIZE = 50
 # The ticket's fields that one edit call writes, in the order a failure reports them.
 _FIELDS = (
     'title',
@@ -32,11 +35,12 @@ _FIELDS = (
 
 
 class JiraSource:
-    """A Jira Cloud instance, as a TicketSource."""
+    """A Jira Cloud instance, as a TicketSource, through its platform API's client and Jira Software API's client."""
 
-    def __init__(self, config: JiraSourceConfig, client: JiraClient) -> None:
+    def __init__(self, config: JiraSourceConfig, client: JiraClient, software_client: JiraClient) -> None:
         self._config = config
         self._client = client
+        self._software_client = software_client
 
     @property
     def slug(self) -> str:
@@ -54,15 +58,23 @@ class JiraSource:
             children=self._search(f'parent = "{current_key}" ORDER BY key', mapping.SUMMARY_FIELDS),
         )
 
-    def fetch_tickets(self, space: str, updated_since: datetime | None) -> list[Ticket]:
+    def fetch_tickets(
+        self, space: str | None = None, sprint_id: str | None = None, updated_since: datetime | None = None
+    ) -> list[Ticket]:
         """See TicketSource.fetch_tickets. Comments and Changes come with the search, unless there are too many."""
-        jql = f'project = "{space}"'
+        if not space and not sprint_id:
+            raise ValueError('fetch_tickets needs a space or a sprint')
+        conditions: list[str] = []
+        if space:
+            conditions.append(f'project = "{space}"')
+        if sprint_id:
+            conditions.append(f'sprint = {int(sprint_id)}')
         if updated_since:
             # JQL reads absolute dates in the Jira user's time zone, and a relative one in minutes doesn't depend on it.
             minutes = math.ceil((datetime.now(UTC) - updated_since).total_seconds() / 60) + 1
-            jql += f' AND updated >= -{minutes}m'
+            conditions.append(f'updated >= -{minutes}m')
         fields = (*mapping.ticket_fields(self._config), 'comment')
-        issues = self._search(f'{jql} ORDER BY key', fields, expand='changelog')
+        issues = self._search(f'{" AND ".join(conditions)} ORDER BY key', fields, expand='changelog')
         children = self._children([issue['key'] for issue in issues])
         return [mapping.ticket(
             self._config,
@@ -147,6 +159,70 @@ class JiraSource:
             self._client.post(f'issue/{quote(key, safe="")}/comment', {'body': markdown_to_adf(body)})
         except JiraNotFound as error:
             raise TicketNotFound(f'{self._config.slug} has no ticket {key}') from error
+
+    def fetch_sprints(self) -> list[Sprint]:
+        """See TicketSource.fetch_sprints. Those of the boards in the config, each once, as boards can share one."""
+        sprint_by_id: dict[str, Sprint] = {}
+        for board_id in self._config.board_ids:
+            for jira_sprint in self._software_pages(f'board/{board_id}/sprint'):
+                sprint = mapping.sprint(self._config, jira_sprint)
+                sprint_by_id[sprint.id] = sprint
+        return list(sprint_by_id.values())
+
+    def fetch_sprint(self, sprint_id: str) -> Sprint:
+        """See TicketSource.fetch_sprint."""
+        try:
+            return mapping.sprint(self._config, self._software_client.get(f'sprint/{quote(sprint_id, safe="")}'))
+        except JiraNotFound as error:
+            raise SourceError(f'{self._config.slug} has no sprint {sprint_id}') from error
+
+    def update_sprint(
+        self,
+        sprint_id: str,
+        name: str | None = None,
+        goal: str | None = None,
+        start: datetime | None = None,
+        planned_end: datetime | None = None,
+    ) -> Sprint:
+        """See TicketSource.update_sprint. The fields go in one partial update."""
+        body: JsonObject = {}
+        if name is not None:
+            body['name'] = name
+        if goal is not None:
+            body['goal'] = goal
+        if start:
+            body['startDate'] = start.isoformat()
+        if planned_end:
+            body['endDate'] = planned_end.isoformat()
+        return self._write_sprint(sprint_id, body)
+
+    def start_sprint(self, sprint_id: str, start: datetime, planned_end: datetime) -> Sprint:
+        """See TicketSource.start_sprint."""
+        state = mapping.JIRA_STATE_BY_SPRINT_STATE[SprintState.IN_PROGRESS]
+        return self._write_sprint(
+            sprint_id, {'state': state, 'startDate': start.isoformat(), 'endDate': planned_end.isoformat()}
+        )
+
+    def close_sprint(self, sprint_id: str) -> Sprint:
+        """See TicketSource.close_sprint."""
+        return self._write_sprint(sprint_id, {'state': mapping.JIRA_STATE_BY_SPRINT_STATE[SprintState.ENDED]})
+
+    def move_tickets(self, keys: Sequence[str], sprint_id: str | None) -> None:
+        """See TicketSource.move_tickets. Tickets go in calls of MOVE_SIZE at most."""
+        path = f'sprint/{quote(sprint_id, safe="")}/issue' if sprint_id else 'backlog/issue'
+        for start in range(0, len(keys), MOVE_SIZE):
+            try:
+                self._software_client.post(path, {'issues': list(keys[start : start + MOVE_SIZE])})
+            except (SourceError, SourceUnreachable) as error:
+                raise MoveIncomplete(str(error), moved=tuple(keys[:start]), not_moved=tuple(keys[start:])) from error
+
+    def _write_sprint(self, sprint_id: str, body: JsonObject) -> Sprint:
+        # A partial update, which answers with the sprint as it is after.
+        try:
+            updated = self._software_client.post(f'sprint/{quote(sprint_id, safe="")}', body)
+        except JiraNotFound as error:
+            raise SourceError(f'{self._config.slug} has no sprint {sprint_id}') from error
+        return mapping.sprint(self._config, updated)
 
     def _creation_fields(self, ticket: Ticket) -> JsonObject:
         # The issue fields to create the ticket with, once every value is found to be taken.
@@ -366,6 +442,15 @@ class JiraSource:
             page = self._client.get(path, {**(params or {}), 'startAt': len(items), 'maxResults': PAGE_SIZE})
             items.extend(page[items_key])
             if not page[items_key] or len(items) >= page['total']:
+                return items
+
+    def _software_pages(self, path: str) -> list[JsonObject]:
+        # Jira Software's pages say when they are the last, rather than how many items there are.
+        items: list[JsonObject] = []
+        while True:
+            page = self._software_client.get(path, {'startAt': len(items), 'maxResults': PAGE_SIZE})
+            items.extend(page['values'])
+            if page['isLast'] or not page['values']:
                 return items
 
     def _search(self, jql: str, fields: tuple[str, ...], expand: str | None = None) -> list[JsonObject]:

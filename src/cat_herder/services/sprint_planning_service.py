@@ -6,9 +6,10 @@ from itertools import islice
 from sqlalchemy.orm import Session
 
 from cat_herder.domain.config import Config, Person, Project, TicketSourceConfig
+from cat_herder.domain.sprint import Sprint, SprintState
 from cat_herder.domain.sprint_estimate import reestimated_by, sprint_estimate
 from cat_herder.domain.sprint_snapshot import SprintPart, SprintSnapshot, SprintTicket, TicketOutcome
-from cat_herder.domain.ticket import Sprint, SprintState, Ticket, TicketState, key_order
+from cat_herder.domain.ticket import Ticket, TicketState, key_order
 from cat_herder.domain.time_entry import Hours, TimeEntry
 from cat_herder.domain.workload import Workload, weighted_non_ticket_percent
 from cat_herder.store.sprint_repository import SprintRepository

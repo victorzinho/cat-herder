@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import suppress
 from dataclasses import replace
@@ -9,7 +8,8 @@ from typing import TYPE_CHECKING
 from sqlalchemy.orm import Session
 
 from cat_herder.domain.config import Config, TicketOrigin
-from cat_herder.domain.ticket import AllowedValues, Sprint, SprintState, Ticket, key_order
+from cat_herder.domain.ticket import AllowedValues, Ticket, key_order
+from cat_herder.services.sync_service import warn_local_copy
 from cat_herder.sources.errors import SourceError, SourceUnreachable, TicketNotFound
 from cat_herder.sources.ticket_source import TicketSource
 from cat_herder.store.sprint_repository import SprintRepository
@@ -20,27 +20,12 @@ if TYPE_CHECKING:
     from cat_herder.embeddings.encoder import Encoder
     from cat_herder.services.search_service import SearchHit
 
-_logger = logging.getLogger(__name__)
-
-# A sprint name that stands for whichever sprint is in progress.
-CURRENT_SPRINT = 'current'
-
 
 class KeyNotResolved(Exception):
     """The key isn't a ticket key, names a source that isn't a ticket one, or is in several. The message says which."""
 
 
 class TicketsService:
-    """Reads answer from the local copy, after fetching into it when the source's window has passed.
-
-    If the source can't be reached or answers with an error, reads answer from the local copy and log a warning. Keys
-    resolve from the config, with the current git repository's projects breaking ties between sources.
-
-    Writes need the source to be reachable, and store the ticket as the source has it after.
-
-    Searches load the encoder with load_encoder from the data directory.
-    """
-
     def __init__(
         self,
         config: Config,
@@ -61,7 +46,12 @@ class TicketsService:
     def show(self, key: str, force_fetch: bool = False) -> Ticket | None:
         """The ticket, or None if its source doesn't have it, which deletes the local copy.
 
-        A qualified key, as in jira:SAT-7, names a ticket source. force_fetch fetches even within the source's window.
+        It answers from the local copy within the source's window, and fetches into it after. If the source can't be
+        reached or answers with an error, it answers from the local copy, with a warning.
+
+        A qualified key, as in jira:SAT-7, names a ticket source. Otherwise the key resolves from the config, with the
+        current git repository's projects breaking ties between sources. force_fetch fetches even within the source's
+        window.
 
         Raises:
             KeyNotResolved: if the key doesn't resolve to one source.
@@ -71,20 +61,6 @@ class TicketsService:
         source, source_key = self._resolve(key)
         return self._read(source, source_key, force_fetch)
 
-    def sync(self, force_fetch: bool = False, project_slugs: Sequence[str] = ()) -> None:
-        """Fetch the projects' spaces into the local copy.
-
-        A space is read whole the first time, and then for what changed since.
-        One synced within its source's window is skipped.
-        If a source can't be reached or answers with an error, its spaces log a warning.
-
-        Args:
-            force_fetch: re-read every space whole, deleting the local copy of tickets gone from it.
-            project_slugs: the projects whose spaces to fetch. Empty fetches every project's.
-        """
-        for origin in self._config.ticket_origins(project_slugs):
-            self._sync_space(origin, force_fetch)
-
     def list_tickets(
         self,
         project_slugs: Sequence[str] = (),
@@ -92,18 +68,13 @@ class TicketsService:
         sprint_name: str | None = None,
         assignee_slug: str | None = None,
         updated_since: datetime | None = None,
-        force_fetch: bool = False,
     ) -> list[Ticket]:
-        """The full tickets matching every filter given, sorted by key, after syncing their projects' spaces."""
+        """The full tickets in the local copy matching every filter given, sorted by key."""
         origins = self._config.ticket_origins(project_slugs)
-        for origin in origins:
-            self._sync_space(origin, force_fetch)
-        current = sprint_name == CURRENT_SPRINT
         tickets = self._ticket_repository.find(
             origins,
             statuses=statuses,
-            sprint_name=None if current else sprint_name,
-            sprint_state=SprintState.IN_PROGRESS if current else None,
+            sprint_name=sprint_name,
             assignee_by_source=self._assignee_by_source(assignee_slug) if assignee_slug else None,
             updated_since=updated_since,
         )
@@ -115,55 +86,29 @@ class TicketsService:
         project_slugs: Sequence[str] = (),
         statuses: Sequence[str] = (),
         limit: int = 10,
-        force_fetch: bool = False,
     ) -> list['SearchHit']:
-        """The full tickets matching the query by any of its words or related to it in meaning, best first, after
-        syncing their projects' spaces.
+        """The full tickets in the local copy matching the query by any of its words or related to it in meaning, best
+        first.
 
-        Without the encoder, the tickets match by words alone, with a warning.
+        The encoder loads with load_encoder, or from the data directory without it, and without the encoder, the
+        tickets match by words alone, with a warning.
 
         Args:
             query: words to find, or a description of what the ticket is about.
             project_slugs: the projects to search. Empty searches every project.
             statuses: the statuses the tickets must have one of. Empty takes any.
             limit: how many tickets to return at most.
-            force_fetch: as for sync.
         """
         # Imported here, as numpy and the tokenizers take longer to import than most commands take to run.
         from cat_herder.embeddings.encoder import load_encoder
         from cat_herder.services.search_service import SearchService
 
-        origins = self._config.ticket_origins(project_slugs)
-        for origin in origins:
-            self._sync_space(origin, force_fetch)
-        tickets = self._ticket_repository.find(origins, statuses=statuses)
+        tickets = self._ticket_repository.find(self._config.ticket_origins(project_slugs), statuses=statuses)
         search = SearchService(self._session, self._load_encoder or partial(load_encoder, self._config.data_dir))
         return search.search(query, tickets, limit)
 
-    def find_sprints(self, name: str, source: str | None = None) -> list[Sprint]:
-        """The stored sprints with that name, ordered by source.
-
-        Args:
-            name: the sprint's name.
-            source: the slug of the only source to look in. None looks in every source.
-        """
-        return self._sprint_repository.find(name, source)
-
-    def find_sprints_by_id(self, sprint_id: str, source: str | None = None) -> list[Sprint]:
-        """The stored sprints with that ID, ordered by source.
-
-        Args:
-            sprint_id: the sprint's ID in its source.
-            source: the slug of the only source to look in. None looks in every source.
-        """
-        return self._sprint_repository.find_by_id(sprint_id, source)
-
-    def sprint_names(self, source: str) -> dict[str, str]:
-        """The names of the source's stored sprints, by ID."""
-        return self._sprint_repository.names_by_id(source)
-
     def source_of(self, key: str) -> str:
-        """The slug of the ticket source the key resolves to.
+        """The slug of the ticket source the key resolves to, as for show.
 
         Raises:
             KeyNotResolved: if the key doesn't resolve to one source.
@@ -185,7 +130,7 @@ class TicketsService:
             allowed_values = self._source_by_slug[origin.source].creatable_values(origin.space, type_name)
         except SourceUnreachable:
             synced_at = self._ticket_space_sync_repository.get_last_sync(origin.source, origin.space)
-            _warn_local_copy(origin.source, 'unreachable', origin.space, synced_at)
+            warn_local_copy(origin.source, 'unreachable', origin.space, synced_at)
             allowed_values = local_copy_values
         return self._fill_allowed_values(allowed_values, origin.source, local_copy_values.labels)
 
@@ -203,7 +148,7 @@ class TicketsService:
             allowed_values = self._source_by_slug[ticket.source].editable_values(ticket.key)
         except SourceUnreachable:
             synced_at = self._ticket_space_sync_repository.get_last_sync(ticket.source, ticket.space)
-            _warn_local_copy(ticket.source, 'unreachable', ticket.space, synced_at)
+            warn_local_copy(ticket.source, 'unreachable', ticket.space, synced_at)
             allowed_values = local_copy_values
         return self._fill_allowed_values(allowed_values, ticket.source, local_copy_values.labels)
 
@@ -265,7 +210,7 @@ class TicketsService:
         The ticket is then stored as the source has it, as far as the source can be reached.
 
         Raises:
-            KeyNotResolved: if the key doesn't resolve to one source.
+            KeyNotResolved: if the key doesn't resolve to one source, as for show.
             SourceUnreachable: if the source can't be reached.
             TicketNotFound: if the source doesn't have the ticket.
             SourceError: if the source answers with any other error.
@@ -331,12 +276,12 @@ class TicketsService:
         except SourceUnreachable:
             if not stored:
                 raise SourceUnreachable(f'{source} unreachable, and {key} has no local copy') from None
-            _warn_local_copy(source, 'unreachable', key, stored.fetched_at)
+            warn_local_copy(source, 'unreachable', key, stored.fetched_at)
             return stored.ticket
         except SourceError as error:
             if not stored:
                 raise
-            _warn_local_copy(source, 'failed', key, stored.fetched_at, error)
+            warn_local_copy(source, 'failed', key, stored.fetched_at, error)
             return stored.ticket
 
     def _fetch(self, source: str, key: str) -> Ticket:
@@ -347,41 +292,3 @@ class TicketsService:
             raise
         self._ticket_repository.save(ticket, datetime.now(UTC))
         return ticket
-
-    def _sync_space(self, origin: TicketOrigin, force_fetch: bool) -> None:
-        source, space = origin.source, origin.space
-        now = datetime.now(UTC)
-        window = timedelta(seconds=self._config.source(source).fetch_window_seconds)
-        synced_at = self._ticket_space_sync_repository.get_last_sync(source, space)
-        if synced_at and not force_fetch and now - synced_at < window:
-            return
-
-        updated_since = None if force_fetch else synced_at
-        try:
-            tickets = self._source_by_slug[source].fetch_tickets(space, updated_since)
-        except SourceUnreachable:
-            _warn_local_copy(source, 'unreachable', space, synced_at)
-            return
-        except SourceError as error:
-            _warn_local_copy(source, 'failed', space, synced_at, error)
-            return
-
-        if not updated_since:
-            # A full read finds every ticket in the space, so the stored ones it doesn't find are gone.
-            for key in self._ticket_repository.keys_in_space(source, space) - {ticket.key for ticket in tickets}:
-                self._ticket_repository.delete(source, key)
-        for ticket in tickets:
-            self._ticket_repository.save(ticket, now)
-        self._ticket_space_sync_repository.save(source, space, now)
-
-
-def _warn_local_copy(
-    source: str, problem: str, read: str, copied_at: datetime | None, error: SourceError | None = None
-) -> None:
-    # read is the ticket or space read, and copied_at when its local copy is from, None if it has none.
-    if copied_at:
-        local_copy = f'is a local copy from {copied_at.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}'
-    else:
-        local_copy = 'was never synced'
-    detail = f': {error}' if error else ''
-    _logger.warning('%s %s, %s %s%s', source, problem, read, local_copy, detail)

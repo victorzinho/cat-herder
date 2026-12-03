@@ -28,7 +28,7 @@ class ProjectReport:
         return self.points / self.hours.total if self.hours and self.hours.total else None
 
 
-class ProjectReportService:
+class ProjectReportsService:
     def __init__(self, config: Config, session: Session) -> None:
         self._config = config
         self._ticket_repository = TicketRepository(session)

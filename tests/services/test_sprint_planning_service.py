@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from time_machine import TimeMachineFixture
 
 from cat_herder.domain.config import Config
+from cat_herder.domain.sprint import Sprint, SprintState
 from cat_herder.domain.sprint_snapshot import Blocked
-from cat_herder.domain.ticket import Sprint, SprintState
 from cat_herder.domain.time_entry import TimeEntry
 from cat_herder.services.sprint_planning_service import SprintPlanningService
 from cat_herder.store.sprint_repository import SprintRepository

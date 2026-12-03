@@ -5,13 +5,14 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from cat_herder.cli.commands import comment, create, edit, report, search, show, sync, template
+from cat_herder.cli.commands import comment, create, edit, report, search, show, sprint, sync, template
 from cat_herder.cli.commands import config as config_command
 from cat_herder.cli.commands import list as list_command
 from cat_herder.cli.ticket_yaml import TicketYamlError
+from cat_herder.cli.validation import SprintArgumentError
 from cat_herder.domain.config import WriteNotAllowed
 from cat_herder.services.tickets_service import KeyNotResolved
-from cat_herder.sources.errors import CredentialsMissing, SourceError, SourceUnreachable
+from cat_herder.sources.errors import CredentialsMissing, SourceError, SourceUnreachable, SprintWriteRefused
 from cat_herder.store.config_file import ConfigError, load_config
 
 # Errors in what the tool was given or met, reported as a message. Any other is a bug, and shows its traceback.
@@ -22,6 +23,8 @@ _REPORTED_ERRORS = (
     OSError,
     SourceError,
     SourceUnreachable,
+    SprintArgumentError,
+    SprintWriteRefused,
     TicketYamlError,
     WriteNotAllowed,
 )
@@ -79,6 +82,13 @@ def main(argv: list[str] | None = None) -> int:
         ),
     ))
     show.configure(commands.add_parser('show', help='show one ticket', description='Show one ticket as YAML.'))
+    sprint.configure(commands.add_parser(
+        'sprint',
+        help='edit, start or close a sprint',
+        description=(
+            "Edit, start or close a sprint, found by name or ID in the local copy."
+        ),
+    ))
     sync.configure(commands.add_parser(
         'sync',
         help='bring the configured spaces into the local copy',

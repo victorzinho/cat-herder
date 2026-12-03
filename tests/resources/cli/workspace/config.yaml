@@ -8,7 +8,9 @@ sources:
     access: full
     fetch_window_seconds: 60
     done_statuses: [Done]
+    discarded_statuses: [Cancelled]
     blocking_relation: blocks
+    board_ids: [7]
     fields: {points: customfield_10035, sprints: customfield_10020}
     custom_fields: {size: customfield_10043, team: customfield_10044}
     credentials: {email: {env: JIRA_EMAIL}, token: {env: JIRA_TOKEN}}

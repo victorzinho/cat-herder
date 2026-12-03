@@ -1,26 +1,21 @@
-import json
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 from sqlalchemy.orm import Session
 
 from cat_herder.domain.config import Config, Person, Project, TicketOrigin
 from cat_herder.domain.ticket import Ticket
 from cat_herder.embeddings.encoder import Encoder
-from cat_herder.services.tickets_service import CURRENT_SPRINT, KeyNotResolved, TicketsService
+from cat_herder.services.sync_service import SyncService
+from cat_herder.services.tickets_service import KeyNotResolved, TicketsService
 from cat_herder.sources.errors import SourceUnreachable, WriteIncomplete
-from cat_herder.sources.jira.client import JiraClient
-from cat_herder.sources.jira.source import JiraSource
-from cat_herder.store.sprint_repository import SprintRepository
 from cat_herder.store.ticket_repository import TicketRepository
-from cat_herder.store.ticket_space_sync_repository import TicketSpaceSyncRepository
-from tests.helpers import FakeEncoder, new_link, new_sprint, new_ticket, new_toggl_source_config, parse
-from tests.jira_api import JIRA_CONFIG, JiraApi
+from tests.helpers import FakeEncoder, new_link, new_ticket, new_toggl_source_config, parse
+from tests.jira_api import JIRA_CONFIG, JiraApi, jira_source
 
 WINDOW = timedelta(seconds=JIRA_CONFIG.fetch_window_seconds)
 STORED_SAT_7 = new_ticket(key='SAT-7', title='As stored')
@@ -211,116 +206,20 @@ def test_show_gives_a_prefix_in_no_project_to_the_only_ticket_source(session: Se
     assert ticket == new_ticket(key='OPS-1', space='OPS')
 
 
-def test_sync_stores_the_tickets_of_the_projects_spaces(session: Session, jira_api: JiraApi) -> None:
-    # GIVEN the sat project, on the SAT space
-    cut = _service(session, jira_api)
-
-    # WHEN
-    cut.sync()
-
-    # THEN
-    sat_7 = TicketRepository(session).get('jira', 'SAT-7')
-    sat_8 = TicketRepository(session).get('jira', 'SAT-8')
-    assert sat_7 and sat_8
-    assert [child.key for child in sat_7.ticket.children] == ['SAT-8', 'SAT-10']
-    assert abs(sat_8.fetched_at - datetime.now(UTC)) < timedelta(seconds=1)
-
-
-@pytest.mark.parametrize(('synced_ago', 'force_fetch', 'fetches'), [
-    pytest.param(WINDOW / 2, False, False, id='within-window'),
-    pytest.param(WINDOW * 2, False, True, id='after-window'),
-    pytest.param(WINDOW / 2, True, True, id='forced-within-window'),
-])
-def test_sync_fetches_a_space_only_after_the_window_or_when_forced(
-    session: Session, jira_api: JiraApi, synced_ago: timedelta, force_fetch: bool, fetches: bool
-) -> None:
-    # GIVEN SAT synced synced_ago
-    TicketSpaceSyncRepository(session).save('jira', 'SAT', datetime.now(UTC) - synced_ago)
-    cut = _service(session, jira_api)
-
-    # WHEN
-    cut.sync(force_fetch=force_fetch)
-
-    # THEN
-    assert bool(jira_api.requests) is fetches
-
-
-@pytest.mark.parametrize(('force_fetch', 'asks_since_last_sync', 'sat_99_kept'), [
-    pytest.param(False, True, True, id='changes-since-last-sync'),
-    pytest.param(True, False, False, id='forced-rereads-everything'),
-])
-def test_sync_after_a_first_sync_fetches_what_changed_unless_forced(
-    session: Session, jira_api: JiraApi, force_fetch: bool, asks_since_last_sync: bool, sat_99_kept: bool
-) -> None:
-    # GIVEN SAT synced long ago, with SAT-99 stored, which Jira no longer has
-    long_ago = datetime.now(UTC) - WINDOW * 2
-    TicketSpaceSyncRepository(session).save('jira', 'SAT', long_ago)
-    _save_in_local_copy(session, new_ticket(key='SAT-99', space='SAT'), long_ago)
-    cut = _service(session, jira_api)
-
-    # WHEN
-    cut.sync(force_fetch=force_fetch)
-
-    # THEN
-    assert ('updated >=' in json.loads(jira_api.requests[0].content)['jql']) is asks_since_last_sync
-    assert bool(TicketRepository(session).get('jira', 'SAT-99')) is sat_99_kept
-
-
-def test_sync_fetches_only_the_spaces_of_the_projects_given(session: Session, jira_api: JiraApi) -> None:
-    # GIVEN sat on jira's SAT, web on jira's WEB, and sat-meteo on other's SAT
-    cut = _service(session, jira_api, TWO_JIRAS)
-
-    # WHEN
-    cut.sync(project_slugs=['sat'])
-
-    # THEN
-    assert json.loads(jira_api.requests[0].content)['jql'].startswith('project = "SAT"')
-    assert TicketSpaceSyncRepository(session).get_last_sync('jira', 'WEB') is None
-
-
-def test_sync_warns_when_a_source_is_unreachable(session: Session, jira_api: JiraApi, caplog: pytest.LogCaptureFixture):
-    # GIVEN
-    jira_api.reachable = False
-    cut = _service(session, jira_api)
-
-    # WHEN
-    cut.sync()
-
-    # THEN
-    assert caplog.messages == ['jira unreachable, SAT was never synced']
-
-
-def test_sync_warns_and_keeps_the_local_copy_when_a_source_answers_with_an_error(
-    session: Session, jira_api: JiraApi, caplog: pytest.LogCaptureFixture
-) -> None:
-    # GIVEN SAT synced once, and Jira rejecting searches since
-    cut = _service(session, jira_api)
-    cut.sync(project_slugs=['sat'])
-    synced_at = TicketSpaceSyncRepository(session).get_last_sync('jira', 'SAT')
-    jira_api.rejecting.add('POST search/jql')
-
-    # WHEN
-    tickets = cut.list_tickets(project_slugs=['sat'], force_fetch=True)
-
-    # THEN
-    assert [ticket.key for ticket in tickets] == ['SAT-7', 'SAT-8', 'SAT-10']
-    assert caplog.messages[0].startswith(f'jira failed, SAT is a local copy from {synced_at:%Y-%m-%dT%H:%M:%SZ}: POST ')
-
-
 @pytest.mark.parametrize(('filters', 'keys'), [
     pytest.param({'project_slugs': ['sat']}, ['SAT-7', 'SAT-8', 'SAT-10'], id='project'),
     pytest.param({'statuses': ['To do', 'Done']}, ['SAT-8', 'SAT-10'], id='any-of-several-statuses'),
     pytest.param({'sprint_name': 'All Sprint 1'}, ['SAT-7'], id='sprint-by-name'),
-    pytest.param({'sprint_name': CURRENT_SPRINT}, ['SAT-7'], id='current-sprint'),
     pytest.param({'assignee_slug': 'ana'}, ['SAT-7'], id='assignee'),
     pytest.param({'assignee_slug': 'bob'}, [], id='assignee-with-no-identity-in-the-source'),
     pytest.param({'updated_since': parse('2026-10-29T00:00:00Z')}, ['SAT-8', 'SAT-10'], id='updated-since'),
     pytest.param({'statuses': ['Done'], 'assignee_slug': 'ana'}, [], id='every-filter-must-match'),
 ])
-def test_list_tickets_syncs_and_lists_the_full_tickets_matching_every_filter(
+def test_list_tickets_lists_the_full_tickets_matching_every_filter(
     session: Session, jira_api: JiraApi, filters: dict[str, Any], keys: list[str]
 ) -> None:
-    # GIVEN the SAT space, where SAT-7 is Ana's, and SAT-2 only known as its parent
+    # GIVEN the SAT space synced, where SAT-7 is Ana's, and SAT-2 only known as its parent
+    _sync(session, jira_api)
     cut = _service(session, jira_api)
 
     # WHEN
@@ -330,10 +229,9 @@ def test_list_tickets_syncs_and_lists_the_full_tickets_matching_every_filter(
     assert [ticket.key for ticket in tickets] == keys
 
 
-def test_search_syncs_and_searches_the_full_tickets_of_those_projects_and_statuses(
-    session: Session, jira_api: JiraApi
-) -> None:
-    # GIVEN the SAT space, where SAT-7 is in progress, and every ticket mentions imports
+def test_search_searches_the_full_tickets_of_those_projects_and_statuses(session: Session, jira_api: JiraApi) -> None:
+    # GIVEN the SAT space synced, where SAT-7 is in progress, and every ticket mentions imports
+    _sync(session, jira_api)
     cut = _service(session, jira_api, load_encoder=FakeEncoder)
 
     # WHEN
@@ -341,44 +239,6 @@ def test_search_syncs_and_searches_the_full_tickets_of_those_projects_and_status
 
     # THEN
     assert {hit.ticket.key for hit in hits} == {'SAT-8', 'SAT-10'}
-
-
-def test_list_tickets_answers_from_the_local_copy_when_unreachable(
-    session: Session, jira_api: JiraApi, caplog: pytest.LogCaptureFixture
-) -> None:
-    # GIVEN SAT listed once, and Jira unreachable since
-    cut = _service(session, jira_api)
-    cut.list_tickets(project_slugs=['sat'])
-    synced_at = TicketSpaceSyncRepository(session).get_last_sync('jira', 'SAT')
-    jira_api.reachable = False
-
-    # WHEN
-    tickets = cut.list_tickets(project_slugs=['sat'], force_fetch=True)
-
-    # THEN
-    assert [ticket.key for ticket in tickets] == ['SAT-7', 'SAT-8', 'SAT-10']
-    assert caplog.messages == [f'jira unreachable, SAT is a local copy from {synced_at:%Y-%m-%dT%H:%M:%SZ}']
-
-
-@pytest.mark.parametrize(('source', 'sources'), [
-    pytest.param(None, ['jira', 'other'], id='any-source'),
-    pytest.param('other', ['other'], id='that-source'),
-])
-def test_find_sprints_finds_the_stored_ones_with_that_name(
-    session: Session, jira_api: JiraApi, source: str | None, sources: list[str]
-) -> None:
-    # GIVEN Sprint 1 in jira and in other, and Sprint 2 in jira
-    repository = SprintRepository(session)
-    repository.save(new_sprint(source='jira', id='1', name='Sprint 1'))
-    repository.save(new_sprint(source='other', id='1', name='Sprint 1'))
-    repository.save(new_sprint(source='jira', id='2', name='Sprint 2'))
-    cut = _service(session, jira_api)
-
-    # WHEN
-    sprints = cut.find_sprints('Sprint 1', source)
-
-    # THEN
-    assert [sprint.source for sprint in sprints] == sources
 
 
 def test_create_creates_the_ticket_and_stores_it_as_the_source_has_it(session: Session, jira_api: JiraApi) -> None:
@@ -469,8 +329,11 @@ def test_source_of_resolves_the_key_to_its_source(session: Session) -> None:
 def _service(
     session: Session, jira_api: JiraApi, config: Config = CONFIG, load_encoder: Callable[[], Encoder] | None = None
 ) -> TicketsService:
-    client = JiraClient(JIRA_CONFIG.url, lambda: ('ana@example.com', 'token'), transport=httpx.MockTransport(jira_api))
-    return TicketsService(config, session, (JiraSource(JIRA_CONFIG, client),), None, load_encoder)
+    return TicketsService(config, session, (jira_source(jira_api),), None, load_encoder)
+
+
+def _sync(session: Session, jira_api: JiraApi) -> None:
+    SyncService(CONFIG, session, (jira_source(jira_api),), ()).sync_tickets()
 
 
 def _save_in_local_copy(session: Session, ticket: Ticket, fetched_at: datetime) -> None:

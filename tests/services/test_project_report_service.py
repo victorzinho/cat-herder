@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from cat_herder.domain.config import Config
 from cat_herder.domain.ticket import Ticket
 from cat_herder.domain.time_entry import Hours, TimeEntryFlag
-from cat_herder.services.project_report_service import ProjectReport, ProjectReportService
+from cat_herder.services.project_report_service import ProjectReport, ProjectReportsService
 from cat_herder.store.ticket_repository import TicketRepository
 from cat_herder.store.time_entry_repository import TimeEntryRepository
 from tests.helpers import new_change, new_ticket, new_time_entry, new_time_origin, october, parse
@@ -26,7 +26,7 @@ def test_project_report_adds_up_the_points_of_the_tickets_done_in_the_range(
     tickets.save(_done('SAT-2', 'SAT', october(20), points=3), fetched_at)
     tickets.save(new_ticket(key='SAT-3', space='SAT', status='To do', points=13), fetched_at)
     tickets.save(_done('WEB-1', 'WEB', october(10), points=21), fetched_at)
-    cut = ProjectReportService(config, session)
+    cut = ProjectReportsService(config, session)
 
     # WHEN
     report = cut.project_report('sat', start, end)
@@ -46,7 +46,7 @@ def test_project_report_splits_the_hours_in_the_range_into_tickets_and_the_rest(
         new_time_entry(id='4', start=october(20), hours=3, ticket_key='SAT-1'),
     ]
     TimeEntryRepository(session).replace(new_time_origin(), october(1), october(31), entries)
-    cut = ProjectReportService(config, session)
+    cut = ProjectReportsService(config, session)
 
     # WHEN
     report = cut.project_report('sat', october(1), october(16))
@@ -63,7 +63,7 @@ def test_project_report_has_no_hours_without_a_time_source_and_no_points_without
     session: Session, project: str, expected: ProjectReport, config: Config
 ) -> None:
     # GIVEN
-    cut = ProjectReportService(config, session)
+    cut = ProjectReportsService(config, session)
 
     # WHEN / THEN
     assert cut.project_report(project) == expected

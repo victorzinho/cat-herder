@@ -12,16 +12,8 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from cat_herder.domain.config import Access, EnvCredential, JiraSourceConfig, TimeOrigin, TogglSourceConfig
-from cat_herder.domain.ticket import (
-    Attachment,
-    Change,
-    Comment,
-    Link,
-    Sprint,
-    SprintState,
-    Ticket,
-    TicketSummary,
-)
+from cat_herder.domain.sprint import Sprint, SprintState
+from cat_herder.domain.ticket import Attachment, Change, Comment, Link, Ticket, TicketSummary
 from cat_herder.domain.time_entry import TimeEntry
 from cat_herder.embeddings.encoder import Vectors
 

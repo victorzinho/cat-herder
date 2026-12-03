@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from functools import cached_property
 from typing import Any, cast
 
 import httpx
@@ -9,6 +10,9 @@ type JsonObject = dict[str, Any]
 
 CONNECT_TIMEOUT_SECONDS = 5
 READ_TIMEOUT_SECONDS = 30
+# The REST APIs a client can call: the platform's, for issues, and Jira Software's, for boards and sprints.
+PLATFORM_API = 'api/3'
+SOFTWARE_API = 'agile/1.0'
 
 
 class JiraNotFound(SourceError):
@@ -16,30 +20,24 @@ class JiraNotFound(SourceError):
 
 
 class JiraClient:
-    """Jira Cloud's REST API v3, raising source exceptions instead of httpx's.
-
-    The url is the API's base: a site such as https://example.atlassian.net for classic tokens, or
-    https://api.atlassian.com/ex/jira/<cloud id> for scoped ones. credentials gives the email and token, and is only
-    called on the first request.
-    """
+    """One of Jira Cloud's REST APIs, PLATFORM_API by default, raising source exceptions instead of httpx's."""
 
     def __init__(
-        self, url: str, credentials: Callable[[], tuple[str, str]], transport: httpx.BaseTransport | None = None
+        self,
+        url: str,
+        credentials: Callable[[], tuple[str, str]],
+        transport: httpx.BaseTransport | None = None,
+        api: str = PLATFORM_API,
     ) -> None:
         self._credentials = credentials
         self._auth: httpx.BasicAuth | None = None
-        self._http = httpx.Client(
-            base_url=f'{url.rstrip("/")}/rest/api/3/',
-            headers={'Accept': 'application/json'},
-            timeout=httpx.Timeout(READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
-            transport=transport,
-        )
+        self._base_url = f'{url.rstrip("/")}/rest/{api}/'
+        self._transport = transport
 
     def get(self, path: str, params: dict[str, str | int] | None = None) -> JsonObject:
         return self._send(self._http.build_request('GET', path, params=params))
 
     def get_list(self, path: str) -> list[JsonObject]:
-        """GET for the paths that answer with a list."""
         return self._send(self._http.build_request('GET', path))
 
     def post(self, path: str, body: JsonObject) -> JsonObject:
@@ -50,6 +48,16 @@ class JiraClient:
 
     def delete(self, path: str) -> JsonObject:
         return self._send(self._http.build_request('DELETE', path))
+
+    @cached_property
+    def _http(self) -> httpx.Client:
+        # Created on the first request, as creating it takes tens of milliseconds.
+        return httpx.Client(
+            base_url=self._base_url,
+            headers={'Accept': 'application/json'},
+            timeout=httpx.Timeout(READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
+            transport=self._transport,
+        )
 
     def _send(self, request: httpx.Request) -> Any:
         described = f'{request.method} {request.url}'

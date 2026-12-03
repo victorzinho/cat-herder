@@ -72,6 +72,7 @@ def test_load_config_builds_the_docs_example() -> None:
                 discarded_statuses=('Cancelled',),
                 blocking_relation='blocks',
                 url='https://example.atlassian.net',
+                board_ids=(7,),
                 points_field='customfield_10035',
                 sprints_field='customfield_10020',
                 custom_fields={'size': 'customfield_10043'},

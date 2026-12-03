@@ -121,6 +121,13 @@ $defs:
       blocking_relation:
         type: string
         description: The source's wording for the relation where the first ticket blocks the second, as in "A blocks B". Without it, sprint reports don't show blocked tickets.
+      board_ids:
+        type: array
+        description: IDs of the boards whose sprints are synced, empty ones included. Sprints on other boards are only synced when tickets hold them.
+        minItems: 1
+        uniqueItems: true
+        items:
+          type: integer
       fields:
         type: object
         description: Jira field IDs for the fields that have no fixed ID. A field left out is treated as not existing in this source.

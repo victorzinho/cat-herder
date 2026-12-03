@@ -84,7 +84,8 @@ Tickets have a closed set of fields, and only the config can add to it, as custo
 
 ## Sprints
 
-- A sprint has a name, a state (not started, in progress or ended) from the source, a start, a planned end and an actual end.
+- A sprint has a name, a goal, a state (not started, in progress or ended) from the source, a start, a planned end and an actual end.
+- A source's sprints are those its config names, such as a Jira source's `board_ids`, plus those its tickets hold.
 - A sprint's tickets are those it held while it ran: at its start, or added before its actual end. Before it starts, those it holds.
 - A sprint's people are whoever has capacity or hours in one of its projects, plus, until it ends, whoever holds one of its tickets.
 - A sprint that hasn't ended has no actual end yet, so its window runs from its start.

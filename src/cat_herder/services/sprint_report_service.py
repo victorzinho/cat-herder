@@ -5,8 +5,8 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from cat_herder.domain.config import Config
+from cat_herder.domain.sprint import Sprint
 from cat_herder.domain.sprint_snapshot import SprintPart, SprintProblems, SprintSnapshot, SprintTicket, TicketOutcome
-from cat_herder.domain.ticket import Sprint
 from cat_herder.domain.time_entry import Hours
 from cat_herder.domain.workload import Workload
 from cat_herder.services.sprint_planning_service import SprintPlanningService
@@ -92,7 +92,7 @@ class OngoingSprintReport:
     problems: SprintProblems
 
 
-class SprintReportService:
+class SprintReportsService:
     def __init__(self, config: Config, session: Session) -> None:
         self._config = config
         self._planning_service = SprintPlanningService(config, session)

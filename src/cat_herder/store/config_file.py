@@ -125,6 +125,7 @@ def _source(slug: str, source: dict[str, Any]) -> SourceConfig:
             discarded_statuses=tuple(source.get('discarded_statuses', ())),
             blocking_relation=source.get('blocking_relation'),
             url=source['url'],
+            board_ids=tuple(source.get('board_ids', ())),
             points_field=fields.get('points'),
             sprints_field=fields.get('sprints'),
             custom_fields=dict(source.get('custom_fields', {})),
@@ -219,6 +220,8 @@ def _source_document(source: SourceConfig) -> dict[str, Any]:
             document['discarded_statuses'] = list(source.discarded_statuses)
         if source.blocking_relation:
             document['blocking_relation'] = source.blocking_relation
+        if source.board_ids:
+            document['board_ids'] = list(source.board_ids)
         fields = {'points': source.points_field, 'sprints': source.sprints_field}
         if fields := {name: field for name, field in fields.items() if field}:
             document['fields'] = fields

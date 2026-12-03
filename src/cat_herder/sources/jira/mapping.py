@@ -2,17 +2,8 @@ from datetime import datetime
 from typing import Any, cast
 
 from cat_herder.domain.config import JiraSourceConfig
-from cat_herder.domain.ticket import (
-    Attachment,
-    Change,
-    Comment,
-    CustomValue,
-    Link,
-    Sprint,
-    SprintState,
-    Ticket,
-    TicketSummary,
-)
+from cat_herder.domain.sprint import Sprint, SprintState
+from cat_herder.domain.ticket import Attachment, Change, Comment, CustomValue, Link, Ticket, TicketSummary
 from cat_herder.sources.errors import SourceError
 from cat_herder.sources.jira.adf import adf_to_markdown
 from cat_herder.sources.jira.client import JsonObject
@@ -39,6 +30,7 @@ _SPRINT_STATE_BY_JIRA_STATE = {
     'active': SprintState.IN_PROGRESS,
     'closed': SprintState.ENDED,
 }
+JIRA_STATE_BY_SPRINT_STATE = {state: jira_state for jira_state, state in _SPRINT_STATE_BY_JIRA_STATE.items()}
 # History items for these fields carry no fieldId, only a name.
 _FIELD_BY_NAME = {'IssueParentAssociation': 'parent', 'Link': 'links'}
 _FIELD_BY_ID = {
@@ -96,7 +88,7 @@ def ticket(
         assignee=assignee['accountId'] if assignee else None,
         points=fields.get(config.points_field) if config.points_field else None,
         estimated_hours=estimate / 3600 if estimate is not None else None,
-        sprints=tuple(_sprint(config, sprint) for sprint in sprints),
+        sprints=tuple(sprint(config, each) for each in sprints),
         custom_fields={
             name: _custom_value(name, fields.get(field_id)) for name, field_id in config.custom_fields.items()
         },
@@ -131,15 +123,17 @@ def link(key: str, issue_link: JsonObject) -> Link:
     return Link(from_key=issue_link['inwardIssue']['key'], relation=relation, to_key=key)
 
 
-def _sprint(config: JiraSourceConfig, sprint: JsonObject) -> Sprint:
+def sprint(config: JiraSourceConfig, jira_sprint: JsonObject) -> Sprint:
+    """Map a sprint, as Jira Software gives it or as an issue's sprints field holds it."""
     return Sprint(
         source=config.slug,
-        id=str(sprint['id']),
-        name=sprint['name'],
-        state=_SPRINT_STATE_BY_JIRA_STATE[sprint['state']],
-        start=_optional_datetime(sprint.get('startDate')),
-        planned_end=_optional_datetime(sprint.get('endDate')),
-        actual_end=_optional_datetime(sprint.get('completeDate')),
+        id=str(jira_sprint['id']),
+        name=jira_sprint['name'],
+        goal=jira_sprint.get('goal') or None,
+        state=_SPRINT_STATE_BY_JIRA_STATE[jira_sprint['state']],
+        start=_optional_datetime(jira_sprint.get('startDate')),
+        planned_end=_optional_datetime(jira_sprint.get('endDate')),
+        actual_end=_optional_datetime(jira_sprint.get('completeDate')),
     )
 
 

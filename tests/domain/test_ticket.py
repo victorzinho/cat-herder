@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from cat_herder.domain.ticket import Sprint, SprintState
+from cat_herder.domain.sprint import Sprint, SprintState
 from tests.helpers import new_change, new_sprint, new_ticket, october, parse, september
 
 

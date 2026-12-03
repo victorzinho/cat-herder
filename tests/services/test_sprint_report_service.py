@@ -5,15 +5,15 @@ from sqlalchemy.orm import Session
 from time_machine import TimeMachineFixture
 
 from cat_herder.domain.config import Config
-from cat_herder.domain.ticket import Sprint, SprintState
+from cat_herder.domain.sprint import Sprint, SprintState
 from cat_herder.domain.time_entry import Hours
-from cat_herder.services.sprint_report_service import SprintOutcome, SprintReportService, TicketCount, TicketTotals
+from cat_herder.services.sprint_report_service import SprintOutcome, SprintReportsService, TicketCount, TicketTotals
 from tests.helpers import november, october
 
 
 def test_ended_sprint_report(session: Session, config: Config, save_sprint_1: Callable[..., Sprint]) -> None:
     # GIVEN
-    cut = SprintReportService(config, session)
+    cut = SprintReportsService(config, session)
 
     # WHEN
     report = cut.ended_sprint_report(save_sprint_1())
@@ -64,7 +64,7 @@ def test_planned_sprint_report(
 ) -> None:
     # GIVEN
     time_machine.move_to(november(1), tick=False)
-    cut = SprintReportService(replace(config, default_non_ticket_percent=20), session)
+    cut = SprintReportsService(replace(config, default_non_ticket_percent=20), session)
 
     # WHEN
     report = cut.planned_sprint_report(save_sprint_2())
@@ -98,7 +98,7 @@ def test_planned_sprint_report_has_no_capacity_without_dates(
 ) -> None:
     # GIVEN
     time_machine.move_to(november(1), tick=False)
-    cut = SprintReportService(config, session)
+    cut = SprintReportsService(config, session)
 
     # WHEN
     report = cut.planned_sprint_report(save_sprint_2(start=None, planned_end=None))
@@ -115,7 +115,7 @@ def test_ongoing_sprint_report(
 ) -> None:
     # GIVEN Sprint 1 halfway through, before SAT-1 is done and SAT-4 cancelled, after SAT-3 was removed
     time_machine.move_to(october(8), tick=False)
-    cut = SprintReportService(replace(config, default_non_ticket_percent=20), session)
+    cut = SprintReportsService(replace(config, default_non_ticket_percent=20), session)
     sprint = save_sprint_1(state=SprintState.IN_PROGRESS, actual_end=None)
 
     # WHEN

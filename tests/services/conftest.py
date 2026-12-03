@@ -8,7 +8,8 @@ import pytest
 from sqlalchemy.orm import Session
 
 from cat_herder.domain.config import Config, Person, Project, TicketOrigin, TimeOrigin
-from cat_herder.domain.ticket import Change, Sprint, SprintState
+from cat_herder.domain.sprint import Sprint, SprintState
+from cat_herder.domain.ticket import Change
 from cat_herder.store.database import database_session, open_database
 from cat_herder.store.ticket_repository import TicketRepository
 from cat_herder.store.time_entry_repository import TimeEntryRepository

@@ -37,19 +37,16 @@ class SearchHit:
 
 
 class SearchService:
-    """Ranks the tickets related to a query by their words or by their meaning, fusing both rankings.
-
-    Each search first indexes the tickets that changed since they were last indexed. Searching by meaning needs the
-    encoder: if it can't be loaded, results come from words alone, with a warning.
-    """
-
     def __init__(self, session: Session, load_encoder: Callable[[], Encoder]) -> None:
         self._repository = TicketSearchRepository(session)
         self._load_encoder = load_encoder
 
     def search(self, query: str, tickets: Sequence[Ticket], limit: int) -> list[SearchHit]:
         """Those of the full tickets matching the query by any of its words or related to it in meaning, best first,
-        at most limit.
+        at most limit, fusing both rankings.
+
+        It first indexes the tickets that changed since they were last indexed. Without the encoder, the tickets match
+        by words alone, with a warning.
         """
         self._repository.save_words(tickets)
         rankings = [self._repository.find_word_matches(query, tickets), self._find_meaning_matches(query, tickets)]

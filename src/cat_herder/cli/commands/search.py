@@ -5,12 +5,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from cat_herder.cli.factory import new_sync_service, new_tickets_service
 from cat_herder.cli.validation import unknown_projects
 from cat_herder.domain.config import Config
-from cat_herder.services.tickets_service import TicketsService
-from cat_herder.sources.factory import build_ticket_sources
 from cat_herder.store.database import database_session, open_database
-from cat_herder.store.git_repositories import current_git_repository
 
 if TYPE_CHECKING:
     from cat_herder.services.search_service import SearchHit
@@ -37,10 +35,12 @@ def run(args: argparse.Namespace, config: Config, environ: Mapping[str, str], cw
     if unknown := unknown_projects(config, args.project):
         print(f'cat-herder search: not configured projects: {", ".join(unknown)}', file=sys.stderr)
         return 2
-    sources = build_ticket_sources(config, environ)
     with database_session(open_database(config.data_dir)) as session:
-        tickets_service = TicketsService(config, session, sources, current_git_repository(config, cwd))
-        hits = tickets_service.search(' '.join(args.query), args.project, args.status, args.limit, args.force_fetch)
+        sync_service = new_sync_service(config, environ, session)
+        tickets_service = new_tickets_service(config, environ, session, cwd)
+
+        sync_service.sync_tickets(args.force_fetch, args.project)
+        hits = tickets_service.search(' '.join(args.query), args.project, args.status, args.limit)
     _print_hits(hits, shutil.get_terminal_size().columns if sys.stdout.isatty() else None)
     return 0
 

@@ -27,6 +27,9 @@ sources:
     discarded_statuses: [Cancelled]
     # Optional. This Jira's wording for "A blocks B". Without it, sprint reports don't show blocked tickets.
     blocking_relation: blocks
+    # Optional. IDs of the boards whose sprints are synced. Sprints on other boards are only synced
+    # when tickets hold them.
+    board_ids: [7]
     # Optional. IDs of the fields that differ in every Jira. A field left out is treated as not existing here.
     fields:
       points: customfield_10035

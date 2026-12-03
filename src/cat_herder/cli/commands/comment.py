@@ -2,11 +2,9 @@ import argparse
 from collections.abc import Mapping
 from pathlib import Path
 
+from cat_herder.cli.factory import new_tickets_service
 from cat_herder.domain.config import Config
-from cat_herder.services.tickets_service import TicketsService
-from cat_herder.sources.factory import build_ticket_sources
 from cat_herder.store.database import database_session, open_database
-from cat_herder.store.git_repositories import current_git_repository
 
 
 def configure(parser: argparse.ArgumentParser) -> None:
@@ -22,8 +20,7 @@ def run(args: argparse.Namespace, config: Config, environ: Mapping[str, str], cw
         The exit code.
     """
     with database_session(open_database(config.data_dir)) as session:
-        git_repo = current_git_repository(config, cwd)
-        tickets_service = TicketsService(config, session, build_ticket_sources(config, environ), git_repo)
+        tickets_service = new_tickets_service(config, environ, session, cwd)
         config.check_writable(tickets_service.source_of(args.key))
         tickets_service.comment(args.key, args.text)
     return 0

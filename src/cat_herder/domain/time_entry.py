@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from cat_herder.domain.ticket import Sprint
+from cat_herder.domain.sprint import Sprint
 
 SECONDS_PER_HOUR = 3600
 # Hours closer than this are equal, so rounding never makes a difference.

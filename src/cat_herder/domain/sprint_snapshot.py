@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from cat_herder.domain.ticket import Sprint
+from cat_herder.domain.sprint import Sprint
 from cat_herder.domain.time_entry import HOURS_TOLERANCE, Hours
 from cat_herder.domain.workload import Workload
 

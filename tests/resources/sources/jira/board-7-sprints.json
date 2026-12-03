@@ -1,0 +1,37 @@
+{
+  "maxResults": 100,
+  "startAt": 0,
+  "isLast": true,
+  "values": [
+    {
+      "id": 43,
+      "self": "https://example.atlassian.net/rest/agile/1.0/sprint/43",
+      "state": "active",
+      "name": "All Sprint 2",
+      "startDate": "2026-11-03T16:00:00.000Z",
+      "endDate": "2026-11-17T12:00:00.000Z",
+      "originBoardId": 7,
+      "goal": ""
+    },
+    {
+      "id": 44,
+      "self": "https://example.atlassian.net/rest/agile/1.0/sprint/44",
+      "state": "future",
+      "name": "All Sprint 3",
+      "startDate": "2026-11-17T13:00:00.000Z",
+      "endDate": "2026-12-01T12:00:00.000Z",
+      "originBoardId": 7,
+      "goal": ""
+    },
+    {
+      "id": 45,
+      "self": "https://example.atlassian.net/rest/agile/1.0/sprint/45",
+      "state": "future",
+      "name": "All Sprint 4",
+      "startDate": "2026-12-01T13:00:00.000Z",
+      "endDate": "2026-12-15T12:00:00.000Z",
+      "originBoardId": 7,
+      "goal": "Write sprints from the command line"
+    }
+  ]
+}

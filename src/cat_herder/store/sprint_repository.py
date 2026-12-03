@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import UniqueConstraint, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from cat_herder.domain.ticket import Sprint, SprintState
+from cat_herder.domain.sprint import Sprint, SprintState
 from cat_herder.store.base import Base
 
 
@@ -15,10 +15,18 @@ class SprintRow(Base):
     source: Mapped[str]
     source_id: Mapped[str]
     name: Mapped[str]
+    goal: Mapped[str | None]
     state: Mapped[str]
     start: Mapped[datetime | None]
     planned_end: Mapped[datetime | None]
     actual_end: Mapped[datetime | None]
+
+
+class SprintSyncRow(Base):
+    __tablename__ = 'sprint_syncs'
+
+    source: Mapped[str] = mapped_column(primary_key=True)
+    synced_at: Mapped[datetime]
 
 
 class SprintRepository:
@@ -36,34 +44,28 @@ class SprintRepository:
         _update_sprint_row(row, sprint)
         return row
 
-    def find(self, name: str, source: str | None = None) -> list[Sprint]:
-        """The sprints with that name, ordered by source.
+    def find(
+        self,
+        source: str | None = None,
+        name: str | None = None,
+        sprint_id: str | None = None
+    ) -> list[Sprint]:
+        """The sprints matching every filter given, ordered by source, name and ID.
 
         Args:
+            source: the slug of the only source to look in. None looks in every source.
             name: the sprint's name.
-            source: the slug of the only source to look in. None looks in every source.
-        """
-        query = select(SprintRow).where(SprintRow.name == name)
-        if source:
-            query = query.where(SprintRow.source == source)
-        return [sprint_to_domain(row) for row in self._session.scalars(query.order_by(SprintRow.source))]
-
-    def find_by_id(self, sprint_id: str, source: str | None = None) -> list[Sprint]:
-        """The sprints with that ID in their source, ordered by source.
-
-        Args:
             sprint_id: the sprint's ID in its source.
-            source: the slug of the only source to look in. None looks in every source.
         """
-        query = select(SprintRow).where(SprintRow.source_id == sprint_id)
+        query = select(SprintRow)
         if source:
             query = query.where(SprintRow.source == source)
-        return [sprint_to_domain(row) for row in self._session.scalars(query.order_by(SprintRow.source))]
-
-    def names_by_id(self, source: str) -> dict[str, str]:
-        """The names of the source's sprints, by ID."""
-        rows = self._session.execute(select(SprintRow.source_id, SprintRow.name).where(SprintRow.source == source))
-        return {sprint_id: name for sprint_id, name in rows}
+        if name is not None:
+            query = query.where(SprintRow.name == name)
+        if sprint_id is not None:
+            query = query.where(SprintRow.source_id == sprint_id)
+        order = (SprintRow.source, SprintRow.name, SprintRow.source_id)
+        return [sprint_to_domain(row) for row in self._session.scalars(query.order_by(*order))]
 
     def find_ended(self, source: str) -> list[Sprint]:
         """The source's ended sprints, the last to end first."""
@@ -85,12 +87,22 @@ class SprintRepository:
         """Whether a sprint with that name is stored, in any source."""
         return self._session.scalars(select(SprintRow.id).where(SprintRow.name == name)).first() is not None
 
+    def get_last_sync(self, source: str) -> datetime | None:
+        """When the source's sprints were last synced, or None if they never were."""
+        row = self._session.get(SprintSyncRow, source)
+        return row.synced_at if row else None
+
+    def save_sync(self, source: str, synced_at: datetime) -> None:
+        """Record when the source's sprints were last synced."""
+        self._session.merge(SprintSyncRow(source=source, synced_at=synced_at))
+
 
 def sprint_to_domain(row: SprintRow) -> Sprint:
     return Sprint(
         source=row.source,
         id=row.source_id,
         name=row.name,
+        goal=row.goal,
         state=SprintState(row.state),
         start=row.start,
         planned_end=row.planned_end,
@@ -100,6 +112,7 @@ def sprint_to_domain(row: SprintRow) -> Sprint:
 
 def _update_sprint_row(row: SprintRow, sprint: Sprint) -> None:
     row.name = sprint.name
+    row.goal = sprint.goal
     row.state = sprint.state.value
     row.start = sprint.start
     row.planned_end = sprint.planned_end

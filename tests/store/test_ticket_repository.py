@@ -8,7 +8,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import StatementError
 from sqlalchemy.orm import Session
 
-from cat_herder.domain.ticket import SprintState
+from cat_herder.domain.sprint import SprintState
 from cat_herder.store.database import database_session, open_database
 from cat_herder.store.ticket_repository import StoredTicket, TicketRepository
 from tests.helpers import (

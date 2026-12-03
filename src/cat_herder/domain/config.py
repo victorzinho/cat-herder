@@ -122,6 +122,7 @@ class JiraSourceConfig(TicketSourceConfig):
 
     type: ClassVar[str] = 'jira'
     url: str
+    board_ids: tuple[int, ...] = ()
     points_field: str | None = None
     sprints_field: str | None = None
     custom_fields: dict[str, str] = field(default_factory=dict[str, str])
@@ -311,6 +312,21 @@ class Config:
             if project.tickets and (not project_slugs or project.slug in project_slugs)
         }
         return sorted(origins, key=lambda origin: (origin.source, origin.space))
+
+    def time_origins(self, project_slugs: Collection[str] = ()) -> list[TimeOrigin]:
+        """The time sources of those projects, or of every project, each once as one origin with the spaces every
+        project has in it, sorted by source.
+        """
+        sources = {
+            project.time.source
+            for project in self.projects
+            if project.time and (not project_slugs or project.slug in project_slugs)
+        }
+        spaces_by_source: dict[str, list[str]] = {source: [] for source in sorted(sources)}
+        for project in self.projects:
+            if project.time and project.time.source in spaces_by_source:
+                spaces_by_source[project.time.source].extend(project.time.spaces)
+        return [TimeOrigin(source=source, spaces=tuple(spaces)) for source, spaces in spaces_by_source.items()]
 
     def ticket_sources(self) -> tuple[str, ...]:
         """Slugs of the ticket sources."""

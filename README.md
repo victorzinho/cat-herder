@@ -9,6 +9,7 @@ With it, you can:
 - Review how a finished sprint went, from where each ticket ended up to the hours each person spent against their capacity
 - Check whether a planned sprint fits each person's capacity, and what's unassigned, unestimated or blocked
 - Follow a sprint in progress, from the hours done so far to whether the work left still fits
+- Edit, start and close sprints, moving their unfinished tickets to the next sprint or the backlog
 - Find tickets by what they're about, even when they don't use the words you search for
 
 ## Quick setup

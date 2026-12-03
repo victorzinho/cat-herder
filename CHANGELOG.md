@@ -9,6 +9,12 @@
 - New `--dry-run` on `create` and `edit`: everything they check before writing, Jira's checks included, without writing.
 - New command `search`: the tickets whose title, description or comments best match a query, by its words and by its
   meaning.
+- New `board_ids` in a Jira source: their sprints are synced, empty ones included, and kept up to date even when none of
+  their tickets changes.
+- Sprint reports show the sprint's goal.
+- New commands `sprint edit`, `sprint start` and `sprint close`: change a sprint's name, goal and dates, start it, and
+  close it, moving its open tickets to a sprint that hasn't ended or to the backlog.
+- `list --sprint` takes only a sprint's name: `current` no longer stands for the sprint in progress.
 
 ## 0.1.0
 

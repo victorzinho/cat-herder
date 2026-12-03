@@ -2,8 +2,8 @@ from datetime import datetime
 
 import pytest
 
+from cat_herder.domain.sprint import Sprint
 from cat_herder.domain.sprint_estimate import reestimated_by, sprint_estimate
-from cat_herder.domain.ticket import Sprint
 from tests.helpers import new_change, new_sprint, new_ticket, new_time_entry, october, parse
 
 

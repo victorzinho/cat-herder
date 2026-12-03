@@ -48,6 +48,7 @@ def ended_sprint_report_to_yaml(report: EndedSprintReport) -> str:
     assert sprint.start and sprint.actual_end
     return dump(Block({
         'sprint': sprint.name,
+        'goal': sprint.goal,
         'start': timestamp(sprint.start),
         'end': timestamp(sprint.actual_end),
         'projects': [Block({
@@ -63,6 +64,7 @@ def planned_sprint_report_to_yaml(report: PlannedSprintReport) -> str:
     sprint = report.sprint
     return dump(Block({
         'sprint': sprint.name,
+        'goal': sprint.goal,
         'start': timestamp(sprint.start) if sprint.start else None,
         'end': timestamp(sprint.planned_end) if sprint.planned_end else None,
         'projects': [Block({
@@ -80,6 +82,7 @@ def ongoing_sprint_report_to_yaml(report: OngoingSprintReport) -> str:
     assert sprint.start and sprint.planned_end
     return dump(Block({
         'sprint': sprint.name,
+        'goal': sprint.goal,
         'start': timestamp(sprint.start),
         'end': timestamp(sprint.planned_end),
         'now': timestamp(report.now),
