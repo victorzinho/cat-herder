@@ -35,9 +35,18 @@ sources:
       points: customfield_10035
       sprints: customfield_10020
     # Optional. Extra ticket fields to carry, by a slug of your choice, with the Jira field ID as the value.
-    # Only text, number and single-select fields. Nothing is calculated from them.
+    # Only text, number and single-select fields. Nothing is calculated from them, but whether a ticket is uncommitted.
     custom_fields:
       size: customfield_10043
+      commitment: customfield_10044
+    # Optional. What makes a ticket uncommitted: outside the sprint goal, worked only if there's room. A ticket matching
+    # any of these is uncommitted. Without it, every ticket is committed.
+    uncommitted:
+      # This Jira's names for the priorities of uncommitted tickets.
+      priorities: [Lowest]
+      labels: [stretch]
+      # Values of uncommitted tickets, by the slug of one of `custom_fields`.
+      custom_fields: {commitment: [Stretch]}
     # Where to read each credential, when the tool first contacts the source:
     # `{env: NAME}` for an environment variable, or `{command: ...}` for a command that prints it, run without a shell.
     credentials:

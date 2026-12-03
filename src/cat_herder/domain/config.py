@@ -63,12 +63,30 @@ class SourceConfig:
 
 
 @dataclass(frozen=True, kw_only=True)
+class UncommittedCriteria:
+    """What makes a ticket uncommitted: any of these priorities, labels or custom field values. Empty matches none."""
+
+    priorities: tuple[str, ...] = ()
+    labels: tuple[str, ...] = ()
+    custom_fields: dict[str, tuple[str | float, ...]] = field(default_factory=dict[str, tuple[str | float, ...]])
+    """Values by the custom field's slug in the source."""
+
+    def matches(self, ticket: Ticket) -> bool:
+        return (
+            ticket.priority in self.priorities
+            or any(label in self.labels for label in ticket.labels)
+            or any(ticket.custom_fields.get(slug) in values for slug, values in self.custom_fields.items())
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class TicketSourceConfig(SourceConfig):
-    """What every ticket source has. Statuses and relations are the source's own names."""
+    """What every ticket source has. Statuses, relations and priorities are the source's own names."""
 
     done_statuses: tuple[str, ...]
     discarded_statuses: tuple[str, ...] = ()
     blocking_relation: str | None = None
+    uncommitted: UncommittedCriteria = field(default_factory=UncommittedCriteria)
 
     def done_date(self, ticket: Ticket) -> datetime | None:
         """When the ticket was done.

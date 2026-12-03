@@ -26,26 +26,6 @@ JIRA_CONFIG = new_jira_source_config(
 
 
 class JiraApi:
-    """Jira's REST API, platform and Jira Software, with SAT-7, its comments and children in two pages each, and its
-    changelog, keeping every request it gets. Paths are relative to their API, as in "issue/SAT-7" or "sprint/43".
-
-    Searching the SAT space finds SAT-7, with one of its two comments, and its child SAT-8; searching any other space
-    finds nothing. SAT-7 takes every write: its size is an option and its team a text, and it can only go to Done.
-    Creating a ticket makes SAT-11, a Task like SAT-7, with nothing but its title. SAT's Tasks and Bugs take different
-    priorities, components, sizes and statuses.
-
-    Board 7 has the sprints in sprints, by ID: All Sprint 2 in progress, All Sprint 3 not started, and All Sprint 4 not
-    started, with a goal and no tickets. All Sprint 1 has ended, on another board. Tickets hold the sprints as sprints
-    has them, and writing to a sprint changes it there. All Sprint 2 holds SAT-7, open, SAT-10, done, SAT-12,
-    discarded where Cancelled is a discarded status, and OUT-1 to OUT-55, open, from a space no project has. A ticket
-    moved leaves the sprints that haven't ended for the one it's moved to, or none, and counts as updated then.
-    Searching for what was updated in the last minutes finds only those updated since.
-
-    It fails to connect while unreachable, or for a request whose method and path, as in "PUT issue/SAT-7", is in
-    unreachable_paths. A request whose method and path is in rejecting gets a 400, and so does one in rejecting_after
-    once that many such requests got through.
-    """
-
     def __init__(self) -> None:
         self.reachable = True
         self.unreachable_paths: set[str] = set()

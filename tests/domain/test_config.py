@@ -16,9 +16,10 @@ from cat_herder.domain.config import (
     SourceSummary,
     TicketOrigin,
     TimeOrigin,
+    UncommittedCriteria,
     WriteNotAllowed,
 )
-from cat_herder.domain.ticket import Change
+from cat_herder.domain.ticket import Change, Ticket
 from tests.helpers import (
     new_change,
     new_jira_source_config,
@@ -246,6 +247,34 @@ def test_capacity_is_the_weekly_hours_over_the_period(project_slug: str | None, 
 
     # WHEN / THEN
     assert person.capacity(timedelta(weeks=2), project_slug) == capacity
+
+
+@pytest.mark.parametrize(('criteria', 'ticket', 'matches'), [
+    pytest.param(UncommittedCriteria(priorities=('Lowest',)), new_ticket(priority='Lowest'), True, id='priority'),
+    pytest.param(
+        UncommittedCriteria(priorities=('Lowest',)), new_ticket(priority='Medium'), False, id='other-priority'
+    ),
+    pytest.param(UncommittedCriteria(labels=('stretch',)), new_ticket(labels=('ui', 'stretch')), True, id='label'),
+    pytest.param(UncommittedCriteria(labels=('stretch',)), new_ticket(labels=('ui',)), False, id='other-labels'),
+    pytest.param(
+        UncommittedCriteria(custom_fields={'commitment': ('Stretch',)}),
+        new_ticket(custom_fields={'commitment': 'Stretch'}),
+        True,
+        id='custom-field',
+    ),
+    pytest.param(
+        UncommittedCriteria(custom_fields={'commitment': ('Stretch',)}),
+        new_ticket(custom_fields={'commitment': 'Committed'}),
+        False,
+        id='other-custom-field-value',
+    ),
+    pytest.param(UncommittedCriteria(), new_ticket(priority='Lowest', labels=('stretch',)), False, id='no-criteria'),
+])
+def test_uncommitted_criteria_match_a_ticket_with_any_of_their_values(
+    criteria: UncommittedCriteria, ticket: Ticket, matches: bool
+) -> None:
+    # WHEN / THEN
+    assert criteria.matches(ticket) is matches
 
 
 def _config(sources: Iterable[SourceConfig] = (), projects: Iterable[Project] = ()) -> Config:

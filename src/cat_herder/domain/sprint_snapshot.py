@@ -25,6 +25,7 @@ class SprintTicket:
     hours: float | None  # already logged
     outcome: TicketOutcome | None
     blocked_by: tuple[str, ...]
+    uncommitted: bool = False
 
     @property
     def delta(self) -> float | None:
@@ -99,7 +100,7 @@ class SprintSnapshot:
         return tuple(ticket for ticket in self.total.tickets if ticket.outcome == TicketOutcome.OPEN)
 
     def wont_fit(self, margin_hours: float) -> tuple[Workload, ...]:
-        """The workloads with more work left than capacity for tickets left, by more than the margin.
+        """The workloads with more committed work left than capacity for tickets left, by more than the margin.
 
         None without the sprint's dates.
         """

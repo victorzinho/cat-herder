@@ -14,6 +14,7 @@ from cat_herder.domain.config import (
     TicketOrigin,
     TimeOrigin,
     TogglSourceConfig,
+    UncommittedCriteria,
 )
 from cat_herder.store.config_file import CONFIG_PATH_ENV, ConfigError, load_config
 from tests.helpers import CONFIG_EXAMPLE, parse, resource
@@ -75,7 +76,10 @@ def test_load_config_builds_the_docs_example() -> None:
                 board_ids=(7,),
                 points_field='customfield_10035',
                 sprints_field='customfield_10020',
-                custom_fields={'size': 'customfield_10043'},
+                custom_fields={'size': 'customfield_10043', 'commitment': 'customfield_10044'},
+                uncommitted=UncommittedCriteria(
+                    priorities=('Lowest',), labels=('stretch',), custom_fields={'commitment': ('Stretch',)}
+                ),
                 email=EnvCredential(name='JIRA_EMAIL'),
                 token=CommandCredential(command='pass show jira/token'),
             ),
@@ -143,6 +147,7 @@ def test_load_config_builds_the_docs_example() -> None:
                 "$.projects.sat.tickets.source: 'toggl' is not a defined ticket source",
                 "$.projects.sat.time.source: 'jira' is not a defined time source",
                 "$.projects.web.tickets.source: 'jirra' is not a defined ticket source",
+                "$.sources.jira.uncommitted.custom_fields: 'commitment' is not one of the source's custom_fields",
             ],
             id='undefined references',
         ),

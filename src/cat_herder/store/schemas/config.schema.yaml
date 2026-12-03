@@ -6,6 +6,7 @@ description: |
   - A reference to a source, repository or project that isn't defined.
   - `tickets.source` pointing at a time source, or `time.source` pointing at a ticket source.
   - A time source's space used twice, in the same project or in different ones.
+  - A custom field in a Jira source's `uncommitted` that isn't in its `custom_fields`.
 type: object
 additionalProperties: false
 required: [data_dir, sources, projects]
@@ -142,11 +143,40 @@ $defs:
       custom_fields:
         type: object
         description: |
-          Extra ticket fields to carry, by a name of your choice, with the Jira field ID as the value. The tool never
-          calculates anything from them. Text, number and single-select fields are supported, and any other type explodes.
+          Extra ticket fields to carry, by a name of your choice, with the Jira field ID as the value. The tool calculates
+          nothing from them, except whether a ticket is uncommitted. Text, number and single-select fields are supported,
+          and any other type explodes.
         propertyNames: {$ref: '#/$defs/slug'}
         additionalProperties:
           type: string
+      uncommitted:
+        type: object
+        description: |
+          What makes a ticket uncommitted: outside the sprint goal, worked only if there's room. A ticket matching any
+          of these is uncommitted. Without it, every ticket is committed.
+        additionalProperties: false
+        properties:
+          priorities:
+            type: array
+            description: The source's names for the priorities of uncommitted tickets.
+            uniqueItems: true
+            items:
+              type: string
+          labels:
+            type: array
+            description: Labels of uncommitted tickets.
+            uniqueItems: true
+            items:
+              type: string
+          custom_fields:
+            type: object
+            description: Values of uncommitted tickets, by the slug of one of the source's `custom_fields`.
+            propertyNames: {$ref: '#/$defs/slug'}
+            additionalProperties:
+              type: array
+              uniqueItems: true
+              items:
+                type: [string, number]
       credentials:
         type: object
         additionalProperties: false

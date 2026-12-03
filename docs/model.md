@@ -53,7 +53,8 @@ Tickets have a closed set of fields, and only the config can add to it, as custo
 - A ticket is done if its status is in its source's `done_statuses`. Its done date is the last `Change` into one of those statuses, or its creation date if there's none.
 - A ticket is discarded if its status is in its source's optional `discarded_statuses`.
 - A ticket is open if it's neither done nor discarded.
-- Custom fields are only carried: nothing is calculated from them.
+- A ticket is uncommitted if it doesn't contribute to the sprint goal, so it's worked only if there's room. It's one that matches any of its source's optional `uncommitted` priorities, labels or custom field values. Every other ticket is committed, and without `uncommitted`, all of them are.
+- Custom fields are only carried: nothing is calculated from them, except whether a ticket is uncommitted.
 
 ## Links
 
@@ -115,6 +116,6 @@ Everyone's covers all the people together, plus the tickets nobody is assigned t
 
 Sprint reports flag:
 
-- **Won't fit**: the work left is more than the capacity for tickets, by more than `capacity_margin_hours` (1 h by default).
+- **Won't fit**: the committed work left is more than the capacity for tickets, by more than `capacity_margin_hours` (1 h by default).
 - **Spare capacity**: the work left is less than the capacity for tickets, by more than that margin.
 - **Capacity exceeded**: the hours done are already more than the capacity.

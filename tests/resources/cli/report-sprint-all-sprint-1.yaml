@@ -6,36 +6,34 @@ projects:
   - project: sat
     planned:
       capacity: 20.42
-      estimate: 3
-      reestimated_by: 3
+      committed: {estimate: 0}
+      uncommitted: {estimate: 3, reestimated_by: 3}
     hours_done:
       total: 4.25
       tickets: 1.5
       others: 2.75
     outcome:
-      done: {tickets: 0, points: 0}
-      discarded: {tickets: 0, points: 0}
-      open: {tickets: 1, points: 5}
+      committed: {done: {tickets: 0, points: 0}, discarded: {tickets: 0, points: 0}, open: {tickets: 0, points: 0}}
+      uncommitted: {done: {tickets: 0, points: 0}, discarded: {tickets: 0, points: 0}, open: {tickets: 1, points: 5}}
       ticket_speed: 0
       total_speed: 0
       capacity_exceeded_by: -16.17
     people:
       - {person: ana, capacity: 20.42, hours: 4.25, delta: -16.17}
     tickets:
-      - {key: SAT-7, status: In progress, points: 5, estimate: 3, hours: 1.5, delta: -1.5, reestimated_by: 3}
+      - {key: SAT-7, status: In progress, points: 5, estimate: 3, hours: 1.5, delta: -1.5, reestimated_by: 3, uncommitted: true}
 total:
   planned:
     capacity: 40.83
-    estimate: 3
-    reestimated_by: 3
+    committed: {estimate: 0}
+    uncommitted: {estimate: 3, reestimated_by: 3}
   hours_done:
     total: 4.25
     tickets: 1.5
     others: 2.75
   outcome:
-    done: {tickets: 0, points: 0}
-    discarded: {tickets: 0, points: 0}
-    open: {tickets: 1, points: 5}
+    committed: {done: {tickets: 0, points: 0}, discarded: {tickets: 0, points: 0}, open: {tickets: 0, points: 0}}
+    uncommitted: {done: {tickets: 0, points: 0}, discarded: {tickets: 0, points: 0}, open: {tickets: 1, points: 5}}
     ticket_speed: 0
     total_speed: 0
     capacity_exceeded_by: -36.58

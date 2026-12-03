@@ -26,6 +26,7 @@ from cat_herder.domain.config import (
     TimeOrigin,
     TimeSourceConfig,
     TogglSourceConfig,
+    UncommittedCriteria,
 )
 from cat_herder.store.yaml_format import Flow, dump, load, number, timestamp
 
@@ -129,6 +130,7 @@ def _source(slug: str, source: dict[str, Any]) -> SourceConfig:
             points_field=fields.get('points'),
             sprints_field=fields.get('sprints'),
             custom_fields=dict(source.get('custom_fields', {})),
+            uncommitted=_uncommitted(source.get('uncommitted', {})),
             email=_credential(source['credentials']['email']),
             token=_credential(source['credentials']['token']),
         )
@@ -139,6 +141,14 @@ def _source(slug: str, source: dict[str, Any]) -> SourceConfig:
         workspace=source['workspace'],
         history_from=datetime.fromisoformat(source['history_from']),
         token=_credential(source['credentials']['token']),
+    )
+
+
+def _uncommitted(uncommitted: dict[str, Any]) -> UncommittedCriteria:
+    return UncommittedCriteria(
+        priorities=tuple(uncommitted.get('priorities', ())),
+        labels=tuple(uncommitted.get('labels', ())),
+        custom_fields={slug: tuple(values) for slug, values in uncommitted.get('custom_fields', {}).items()},
     )
 
 
@@ -187,6 +197,14 @@ def _reference_problems(config: Config) -> list[str]:
             if project not in project_slugs
         ]
 
+    for source in config.sources:
+        if isinstance(source, JiraSourceConfig):
+            problems += [
+                f"$.sources.{source.slug}.uncommitted.custom_fields: '{slug}' is not one of the source's custom_fields"
+                for slug in source.uncommitted.custom_fields
+                if slug not in source.custom_fields
+            ]
+
     project_by_time_space: dict[tuple[str, str], str] = {}
     for project in config.projects:
         location = f'$.projects.{project.slug}'
@@ -227,6 +245,8 @@ def _source_document(source: SourceConfig) -> dict[str, Any]:
             document['fields'] = fields
         if source.custom_fields:
             document['custom_fields'] = dict(source.custom_fields)
+        if uncommitted := _uncommitted_document(source.uncommitted):
+            document['uncommitted'] = uncommitted
         document['credentials'] = Flow(
             email=_credential_document(source.email), token=_credential_document(source.token)
         )
@@ -241,6 +261,17 @@ def _source_document(source: SourceConfig) -> dict[str, Any]:
             'credentials': Flow(token=_credential_document(source.token)),
         }
     raise TypeError(f'unknown kind of source: {type(source).__name__}')
+
+
+def _uncommitted_document(uncommitted: UncommittedCriteria) -> dict[str, Any]:
+    document: dict[str, Any] = {}
+    if uncommitted.priorities:
+        document['priorities'] = list(uncommitted.priorities)
+    if uncommitted.labels:
+        document['labels'] = list(uncommitted.labels)
+    if uncommitted.custom_fields:
+        document['custom_fields'] = {slug: list(values) for slug, values in uncommitted.custom_fields.items()}
+    return document
 
 
 def _summary_document(source: SourceSummary) -> dict[str, Any]:

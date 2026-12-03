@@ -68,17 +68,17 @@ class SyncService:
             window = timedelta(seconds=self._config.source(source).fetch_window_seconds)
             synced_at = self._ticket_space_sync_repository.get_last_sync(source, space)
             if synced_at and not force_fetch and now - synced_at < window:
-                return
+                continue
 
             updated_since = None if force_fetch else synced_at
             try:
                 tickets = self._ticket_source_by_slug[source].fetch_tickets(space=space, updated_since=updated_since)
             except SourceUnreachable:
                 warn_local_copy(source, 'unreachable', space, synced_at)
-                return
+                continue
             except SourceError as error:
                 warn_local_copy(source, 'failed', space, synced_at, error)
-                return
+                continue
 
             if not updated_since:
                 # remove tickets not present anymore on a full read
@@ -106,16 +106,16 @@ class SyncService:
             window = timedelta(seconds=self._config.source(source).fetch_window_seconds)
             synced_at = self._sprint_repository.get_last_sync(source)
             if synced_at and not force_fetch and now - synced_at < window:
-                return
+                continue
 
             try:
                 sprints = self._ticket_source_by_slug[source].fetch_sprints()
             except SourceUnreachable:
                 warn_local_copy(source, 'unreachable', 'its sprints', synced_at, plural=True)
-                return
+                continue
             except SourceError as error:
                 warn_local_copy(source, 'failed', 'its sprints', synced_at, error, plural=True)
-                return
+                continue
 
             for sprint in sprints:
                 self._sprint_repository.save(sprint)
@@ -141,7 +141,7 @@ class SyncService:
                 last_sync and not force_fetch and
                 now - last_sync.synced_at < timedelta(seconds=config.fetch_window_seconds)
             ):
-                return
+                continue
 
             start = config.history_from if (force_fetch or not last_sync) else last_sync.resume_from
             synced_at = last_sync.synced_at if last_sync else None

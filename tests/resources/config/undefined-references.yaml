@@ -7,6 +7,8 @@ sources:
     access: full
     fetch_window_seconds: 60
     done_statuses: [Done]
+    custom_fields: {size: customfield_10043}
+    uncommitted: {custom_fields: {commitment: [Stretch]}}
     credentials: {email: {env: JIRA_EMAIL}, token: {env: JIRA_TOKEN}}
   toggl:
     type: toggl

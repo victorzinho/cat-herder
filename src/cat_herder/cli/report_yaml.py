@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -6,10 +7,14 @@ from cat_herder.domain.ticket import CustomValue
 from cat_herder.domain.workload import Workload
 from cat_herder.services.project_report_service import ProjectReport
 from cat_herder.services.sprint_report_service import (
+    ByCommitment,
     EndedSprintReport,
+    Estimate,
     OngoingSprintReport,
+    OpenTicketTotals,
     PlannedSprintReport,
     SprintFigures,
+    SprintOutcome,
     TicketCount,
 )
 from cat_herder.store.yaml_format import NO_TIME_SOURCE, Block, Flow, dump, hours, number, timestamp
@@ -98,9 +103,8 @@ def ongoing_sprint_report_to_yaml(report: OngoingSprintReport) -> str:
 
 
 def _ended_figures(figures: SprintFigures) -> dict[str, Any]:
-    outcome = _closed(figures)
+    outcome = Block(_by_commitment(figures.outcome, _outcome))
     outcome |= {
-        'open': _count(figures.outcome.open),
         'ticket_speed': _or_no_time_source(figures.hours, _speed(figures.ticket_speed)),
         'total_speed': _or_no_time_source(figures.hours, _speed(figures.total_speed)),
         'capacity_exceeded_by': _or_no_time_source(figures.hours, hours(figures.everyone.capacity_exceeded_by)),
@@ -122,12 +126,12 @@ def _planned_figures(figures: SprintFigures) -> dict[str, Any]:
     return {
         'capacity': _capacity(figures.everyone),
         'ticket_totals': _ticket_totals(figures),
-        'people': [{
+        'people': [Flow({
             'person': person.person,
             'capacity': hours(person.capacity),
             'ticket_capacity': hours(person.ticket_capacity_left),
-            'assigned': hours(person.work_left),
-        } for person in figures.people],
+            'assigned': _assigned(person),
+        }) for person in figures.people],
     }
 
 
@@ -135,23 +139,34 @@ def _ongoing_figures(figures: SprintFigures) -> dict[str, Any]:
     return {
         'planned': _planned(figures),
         'hours_done': _hours_done(figures),
-        'closed': _closed(figures),
+        'closed': Block(_by_commitment(figures.outcome, _closed)),
         'left': Block(capacity=_capacity(figures.everyone), ticket_totals=_ticket_totals(figures)),
-        'people': [{
+        'people': [Flow({
             'person': person.person,
             'capacity': hours(person.capacity),
             'hours': _or_no_time_source(person.hours_done, hours(person.hours_done)),
             'ticket_capacity_left': hours(person.ticket_capacity_left),
-            'assigned_left': hours(person.work_left),
-        } for person in figures.people],
+            'assigned_left': _assigned(person),
+        }) for person in figures.people],
     }
 
 
 def _planned(figures: SprintFigures) -> Block:
-    planned = Block(capacity=hours(figures.everyone.capacity), estimate=hours(figures.estimate))
-    if figures.reestimated_by:
-        planned['reestimated_by'] = hours(figures.reestimated_by)
-    return planned
+    return Block(capacity=hours(figures.everyone.capacity), **_by_commitment(figures.planned, _estimate))
+
+
+def _by_commitment[T](by_commitment: ByCommitment[T], render: Callable[[T], Flow]) -> dict[str, Flow]:
+    rendered = {'committed': render(by_commitment.committed)}
+    if by_commitment.uncommitted is not None:
+        rendered['uncommitted'] = render(by_commitment.uncommitted)
+    return rendered
+
+
+def _estimate(estimate: Estimate) -> Flow:
+    flow = Flow(estimate=hours(estimate.estimate))
+    if estimate.reestimated_by:
+        flow['reestimated_by'] = hours(estimate.reestimated_by)
+    return flow
 
 
 def _hours_done(figures: SprintFigures) -> Block | str:
@@ -162,11 +177,15 @@ def _hours_done(figures: SprintFigures) -> Block | str:
     )
 
 
-def _closed(figures: SprintFigures) -> Block:
-    closed = Block(done=_count(figures.outcome.done))
-    if figures.outcome.discarded:
-        closed['discarded'] = _count(figures.outcome.discarded)
+def _closed(outcome: SprintOutcome) -> Flow:
+    closed = Flow(done=_count(outcome.done))
+    if outcome.discarded:
+        closed['discarded'] = _count(outcome.discarded)
     return closed
+
+
+def _outcome(outcome: SprintOutcome) -> Flow:
+    return Flow(_closed(outcome), open=_count(outcome.open))
 
 
 def _capacity(everyone: Workload) -> Block:
@@ -179,11 +198,22 @@ def _capacity(everyone: Workload) -> Block:
 
 
 def _ticket_totals(figures: SprintFigures) -> Block:
-    totals = figures.ticket_totals
-    block = Block(num=totals.num, points=number(totals.points), estimated_hours=hours(totals.estimated_hours))
+    return Block(_by_commitment(figures.ticket_totals, _open_totals))
+
+
+def _open_totals(totals: OpenTicketTotals) -> Flow:
+    flow = Flow(num=totals.num, points=number(totals.points), estimated_hours=hours(totals.estimated_hours))
     if totals.unassigned_hours:
-        block['unassigned_hours'] = hours(totals.unassigned_hours)
-    return block
+        flow['unassigned_hours'] = hours(totals.unassigned_hours)
+    return flow
+
+
+def _assigned(person: Workload) -> Flow:
+    # The uncommitted work only for someone with open uncommitted tickets.
+    assigned = Flow(committed=hours(person.committed_work_left))
+    if person.uncommitted_work_left is not None:
+        assigned['uncommitted'] = hours(person.uncommitted_work_left)
+    return assigned
 
 
 def _ended_ticket(ticket: SprintTicket) -> dict[str, Any]:
@@ -197,7 +227,7 @@ def _ended_ticket(ticket: SprintTicket) -> dict[str, Any]:
     }
     if ticket.reestimated_by:
         row['reestimated_by'] = hours(ticket.reestimated_by)
-    return row
+    return row | _uncommitted_flag(ticket)
 
 
 def _planned_ticket(ticket: SprintTicket) -> dict[str, Any]:
@@ -207,7 +237,7 @@ def _planned_ticket(ticket: SprintTicket) -> dict[str, Any]:
         'assignee': ticket.assignee,
         'points': number(ticket.points),
         'estimate': hours(ticket.hours_left),
-    }
+    } | _uncommitted_flag(ticket)
 
 
 def _ongoing_ticket(ticket: SprintTicket) -> dict[str, Any]:
@@ -222,7 +252,11 @@ def _ongoing_ticket(ticket: SprintTicket) -> dict[str, Any]:
     }
     if ticket.reestimated_by:
         row['reestimated_by'] = hours(ticket.reestimated_by)
-    return row
+    return row | _uncommitted_flag(ticket)
+
+
+def _uncommitted_flag(ticket: SprintTicket) -> dict[str, bool]:
+    return {'uncommitted': True} if ticket.uncommitted else {}
 
 
 def _problems(problems: SprintProblems) -> Block:

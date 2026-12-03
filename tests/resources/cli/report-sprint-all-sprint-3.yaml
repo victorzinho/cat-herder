@@ -9,11 +9,9 @@ projects:
       non_ticket_percent: 65
       for_tickets_hours: 7.04
     ticket_totals:
-      num: 1
-      points: 2
-      estimated_hours: 0
+      committed: {num: 1, points: 2, estimated_hours: 0}
     people:
-      - {person: ana, capacity: 19.94, ticket_capacity: 7.04, assigned: 0}
+      - {person: ana, capacity: 19.94, ticket_capacity: 7.04, assigned: {committed: 0}}
     tickets:
       - {key: SAT-8, assignee: null, points: 2, estimate: null}
 total:
@@ -21,11 +19,9 @@ total:
     total_hours: 39.88
     for_tickets_hours: 14.08
   ticket_totals:
-    num: 1
-    points: 2
-    estimated_hours: 0
+    committed: {num: 1, points: 2, estimated_hours: 0}
   people:
-    - {person: ana, capacity: 39.88, ticket_capacity: 14.08, assigned: 0}
+    - {person: ana, capacity: 39.88, ticket_capacity: 14.08, assigned: {committed: 0}}
 problems:
   spare_capacity:
     - {person: all, project: all, by: 14.08}

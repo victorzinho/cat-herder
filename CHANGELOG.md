@@ -15,6 +15,8 @@
 - New commands `sprint edit`, `sprint start` and `sprint close`: change a sprint's name, goal and dates, start it, and
   close it, moving its open tickets to a sprint that hasn't ended or to the backlog.
 - `list --sprint` takes only a sprint's name: `current` no longer stands for the sprint in progress.
+- New `uncommitted` in a Jira source: tickets outside the sprint goal, by priority, label or custom field. Sprint
+  reports show them apart, and fill spare capacity with them, but never list them as work that won't fit.
 
 ## 0.1.0
 

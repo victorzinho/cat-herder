@@ -3,13 +3,13 @@ from datetime import datetime
 import pytest
 from sqlalchemy.orm import Session
 
-from cat_herder.domain.config import Config
+from cat_herder.domain.config import Project, TicketOrigin, TimeOrigin
 from cat_herder.domain.ticket import Ticket
 from cat_herder.domain.time_entry import Hours, TimeEntryFlag
 from cat_herder.services.project_report_service import ProjectReport, ProjectReportsService
 from cat_herder.store.ticket_repository import TicketRepository
 from cat_herder.store.time_entry_repository import TimeEntryRepository
-from tests.helpers import new_change, new_ticket, new_time_entry, new_time_origin, october, parse
+from tests.helpers import new_change, new_config, new_ticket, new_time_entry, new_time_origin, october, parse
 
 
 @pytest.mark.parametrize(('start', 'end', 'points'), [
@@ -17,9 +17,12 @@ from tests.helpers import new_change, new_ticket, new_time_entry, new_time_origi
     pytest.param(parse('2026-10-01T00:00:00Z'), parse('2026-10-16T00:00:00Z'), 5, id='range'),
 ])
 def test_project_report_adds_up_the_points_of_the_tickets_done_in_the_range(
-    session: Session, start: datetime | None, end: datetime | None, points: float, config: Config
+    session: Session, start: datetime | None, end: datetime | None, points: float
 ) -> None:
     # GIVEN
+    config = new_config(projects=(
+        Project(slug='sat', tickets=TicketOrigin(source='jira', space='SAT'), time=None),
+    ))
     fetched_at = october(30)
     tickets = TicketRepository(session)
     tickets.save(_done('SAT-1', 'SAT', october(10), points=5), fetched_at)
@@ -35,10 +38,11 @@ def test_project_report_adds_up_the_points_of_the_tickets_done_in_the_range(
     assert report.points == points
 
 
-def test_project_report_splits_the_hours_in_the_range_into_tickets_and_the_rest(
-    session: Session, config: Config
-) -> None:
+def test_project_report_splits_the_hours_in_the_range_into_tickets_and_the_rest(session: Session) -> None:
     # GIVEN
+    config = new_config(projects=(
+        Project(slug='sat', tickets=None, time=new_time_origin()),
+    ))
     entries = [
         new_time_entry(id='1', start=october(5), hours=2, ticket_key='SAT-1'),
         new_time_entry(id='2', start=october(5), hours=1),
@@ -60,9 +64,13 @@ def test_project_report_splits_the_hours_in_the_range_into_tickets_and_the_rest(
     pytest.param('admin', ProjectReport(points=0, hours=Hours(tickets=0, others=0)), id='no-ticket-source'),
 ])
 def test_project_report_has_no_hours_without_a_time_source_and_no_points_without_tickets(
-    session: Session, project: str, expected: ProjectReport, config: Config
+    session: Session, project: str, expected: ProjectReport
 ) -> None:
     # GIVEN
+    config = new_config(projects=(
+        Project(slug='web', tickets=TicketOrigin(source='jira', space='WEB'), time=None),
+        Project(slug='admin', tickets=None, time=TimeOrigin(source='toggl', spaces=('Admin',))),
+    ))
     cut = ProjectReportsService(config, session)
 
     # WHEN / THEN

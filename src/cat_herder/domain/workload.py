@@ -20,8 +20,12 @@ class Workload:
     """Percent of capacity set aside for non-ticket work, such as ceremonies."""
     hours_done: float | None
     """Hours already logged in the sprint. None without a time source."""
-    work_left: float
-    """Hours of work left on their open tickets: estimates minus hours logged. Everyone's count unassigned tickets."""
+    committed_work_left: float
+    """Hours of work left on their open committed tickets: estimates minus hours logged. Everyone's count unassigned
+    tickets.
+    """
+    uncommitted_work_left: float | None = None
+    """Hours of work left on their open uncommitted tickets, as committed_work_left. None if they have none."""
 
     @classmethod
     def of_everyone(
@@ -32,7 +36,8 @@ class Workload:
         fraction_left: float | None,
         non_ticket_percent: float | None = None,
         hours_done: float | None,
-        work_left: float,
+        committed_work_left: float,
+        uncommitted_work_left: float | None = None,
     ) -> 'Workload':
         """Everyone's, adding up the people's capacities.
 
@@ -42,7 +47,8 @@ class Workload:
             fraction_left: the fraction of the sprint still ahead, None without its dates.
             non_ticket_percent: the one they share, as in a project. By default, theirs weighted by capacity.
             hours_done: everyone's hours logged in the sprint, None without a time source.
-            work_left: the hours of work left on every open ticket, assigned or not.
+            committed_work_left: the hours of work left on every open committed ticket, assigned or not.
+            uncommitted_work_left: the same on every open uncommitted ticket, None if there are none.
         """
         if non_ticket_percent is None:
             non_ticket_percent = weighted_non_ticket_percent(people)
@@ -53,8 +59,14 @@ class Workload:
             fraction_left=fraction_left,
             non_ticket_percent=non_ticket_percent,
             hours_done=hours_done,
-            work_left=work_left,
+            committed_work_left=committed_work_left,
+            uncommitted_work_left=uncommitted_work_left,
         )
+
+    @property
+    def work_left(self) -> float:
+        """Hours of work left on all their open tickets, committed or not."""
+        return self.committed_work_left + (self.uncommitted_work_left or 0)
 
     @property
     def capacity_left(self) -> float | None:
@@ -75,8 +87,8 @@ class Workload:
 
     @property
     def wont_fit_by(self) -> float | None:
-        """Work left minus capacity for tickets left. None without the sprint's dates."""
-        return None if self.ticket_capacity_left is None else self.work_left - self.ticket_capacity_left
+        """Committed work left minus capacity for tickets left. None without the sprint's dates."""
+        return None if self.ticket_capacity_left is None else self.committed_work_left - self.ticket_capacity_left
 
     @property
     def spare_capacity_by(self) -> float | None:
@@ -84,7 +96,7 @@ class Workload:
         return None if self.ticket_capacity_left is None else self.ticket_capacity_left - self.work_left
 
     def wont_fit(self, margin_hours: float) -> bool:
-        """Whether the work left is above the capacity for tickets left, by more than the margin."""
+        """Whether the committed work left is above the capacity for tickets left, by more than the margin."""
         return (self.wont_fit_by or 0) - margin_hours > HOURS_TOLERANCE
 
     def has_spare_capacity(self, margin_hours: float) -> bool:

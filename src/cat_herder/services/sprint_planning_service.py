@@ -99,7 +99,7 @@ class SprintPlanningService:
         entries: Sequence[TimeEntry] | None,
     ) -> SprintPart:
         entries_in_sprint = _entries_in_sprint(sprint, tickets, entries) if entries is not None else None
-        rows = tuple(
+        sprint_tickets = tuple(
             self._sprint_ticket(sprint, as_of, ticket, entries, entries_in_sprint)
             for ticket in tickets if ticket.was_in_sprint(sprint)
         )
@@ -110,7 +110,10 @@ class SprintPlanningService:
         }
         holders: set[str] = set()
         if sprint.state != SprintState.ENDED:
-            holders = {row.assignee for row in rows if row.assignee and row.outcome}
+            holders = {
+                sprint_ticket.assignee for sprint_ticket in sprint_tickets
+                if sprint_ticket.assignee and sprint_ticket.outcome
+            }
         people = tuple(Workload(
             person=name,
             project=project.slug,
@@ -118,7 +121,8 @@ class SprintPlanningService:
             fraction_left=fraction_left,
             non_ticket_percent=non_ticket_percent,
             hours_done=None if hours is None else hours_by_person.get(name, 0),
-            work_left=sum(row.hours_left or 0 for row in rows if row.assignee == name),
+            committed_work_left=_committed_work_left(sprint_tickets, assignee=name),
+            uncommitted_work_left=_uncommitted_work_left(sprint_tickets, assignee=name),
         ) for name in sorted(people_with_capacity | hours_by_person.keys() | holders))
         everyone = Workload.of_everyone(
             people,
@@ -126,9 +130,10 @@ class SprintPlanningService:
             fraction_left=fraction_left,
             non_ticket_percent=non_ticket_percent,
             hours_done=None if hours is None else hours.total,
-            work_left=sum(row.hours_left or 0 for row in rows),
+            committed_work_left=_committed_work_left(sprint_tickets, assignee=None),
+            uncommitted_work_left=_uncommitted_work_left(sprint_tickets, assignee=None),
         )
-        return SprintPart(project=project.slug, tickets=rows, hours=hours, everyone=everyone, people=people)
+        return SprintPart(project=project.slug, tickets=sprint_tickets, hours=hours, everyone=everyone, people=people)
 
     def _total_part(self, sprint: Sprint, fraction_left: float | None, projects: Sequence[SprintPart]) -> SprintPart:
         # A person's capacity is their own, not the sum of their projects', and the share of it set aside for non-ticket
@@ -149,14 +154,16 @@ class SprintPlanningService:
                 fraction_left=fraction_left,
                 non_ticket_percent=non_ticket_percent,
                 hours_done=None if hours is None else sum(person.hours_done or 0 for person in in_projects),
-                work_left=sum(person.work_left for person in in_projects),
+                committed_work_left=sum(person.committed_work_left for person in in_projects),
+                uncommitted_work_left=_sum_uncommitted(in_projects),
             ))
         everyone = Workload.of_everyone(
             people,
             project=None,
             fraction_left=fraction_left,
             hours_done=None if hours is None else hours.total,
-            work_left=sum(project.everyone.work_left for project in projects),
+            committed_work_left=sum(project.everyone.committed_work_left for project in projects),
+            uncommitted_work_left=_sum_uncommitted(project.everyone for project in projects),
         )
         return SprintPart(
             project=None,
@@ -187,6 +194,7 @@ class SprintPlanningService:
             hours=None if counted is None else sum(entry.hours for entry in counted if entry.ticket_key == ticket.key),
             outcome=_outcome(sprint, source, then) if ticket.in_sprint_as_of(sprint, as_of) else None,
             blocked_by=source.open_blockers(ticket),
+            uncommitted=source.uncommitted.matches(ticket),
         )
 
     def _capacity(self, sprint: Sprint, name: str, project_slug: str | None = None) -> float | None:
@@ -215,6 +223,26 @@ def _takes_part_in_sprint(sprint: Sprint, tickets: Iterable[Ticket], entries: It
 def _entries_in_sprint(sprint: Sprint, tickets: Iterable[Ticket], entries: Iterable[TimeEntry]) -> list[TimeEntry]:
     keys = {ticket.key for ticket in tickets if ticket.was_in_sprint(sprint)}
     return [entry for entry in entries if entry.counts_in_sprint(sprint, keys)]
+
+
+def _committed_work_left(tickets: Iterable[SprintTicket], assignee: str | None) -> float:
+    committed = [
+        ticket for ticket in tickets if (not assignee or ticket.assignee == assignee) and not ticket.uncommitted
+    ]
+    return sum(ticket.hours_left or 0 for ticket in committed)
+
+
+def _uncommitted_work_left(tickets: Iterable[SprintTicket], assignee: str | None) -> float | None:
+    uncommitted = [
+        ticket for ticket in tickets
+        if (not assignee or ticket.assignee == assignee) and ticket.uncommitted and ticket.outcome == TicketOutcome.OPEN
+    ]
+    return sum(ticket.hours_left or 0 for ticket in uncommitted) if uncommitted else None
+
+
+def _sum_uncommitted(workloads: Iterable[Workload]) -> float | None:
+    values = [workload.uncommitted_work_left for workload in workloads if workload.uncommitted_work_left is not None]
+    return sum(values) if values else None
 
 
 def _outcome(sprint: Sprint, source: TicketSourceConfig, ticket: Ticket) -> TicketOutcome:
