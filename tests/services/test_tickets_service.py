@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy.orm import Session
 
 from cat_herder.domain.config import Config, Person, Project, TicketOrigin
-from cat_herder.domain.ticket import Ticket
 from cat_herder.embeddings.encoder import Encoder
 from cat_herder.services.sync_service import SyncService
 from cat_herder.services.tickets_service import KeyNotResolved, TicketsService
@@ -69,7 +68,7 @@ def test_show_fetches_a_stored_ticket_only_after_the_window_or_when_forced(
     session: Session, jira_api: JiraApi, fetched_ago: timedelta, force_fetch: bool, fetches: bool
 ) -> None:
     # GIVEN SAT-7 stored fetched_ago
-    _save_in_local_copy(session, STORED_SAT_7, datetime.now(UTC) - fetched_ago)
+    TicketRepository(session).save(STORED_SAT_7, datetime.now(UTC) - fetched_ago)
     cut = _service(session, jira_api)
 
     # WHEN
@@ -98,7 +97,7 @@ def test_show_answers_from_the_local_copy_with_a_warning_when_unreachable(
     session: Session, jira_api: JiraApi, caplog: pytest.LogCaptureFixture
 ) -> None:
     # GIVEN SAT-7 stored on 2026-10-30, and Jira unreachable
-    _save_in_local_copy(session, STORED_SAT_7, parse('2026-10-30T09:00:00Z'))
+    TicketRepository(session).save(STORED_SAT_7, parse('2026-10-30T09:00:00Z'))
     jira_api.reachable = False
     cut = _service(session, jira_api)
 
@@ -115,7 +114,7 @@ def test_show_answers_from_the_local_copy_with_a_warning_when_jira_answers_with_
     session: Session, jira_api: JiraApi, caplog: pytest.LogCaptureFixture
 ) -> None:
     # GIVEN SAT-7 stored on 2026-10-30, and Jira rejecting it
-    _save_in_local_copy(session, STORED_SAT_7, parse('2026-10-30T09:00:00Z'))
+    TicketRepository(session).save(STORED_SAT_7, parse('2026-10-30T09:00:00Z'))
     jira_api.rejecting.add('GET issue/SAT-7')
     cut = _service(session, jira_api)
 
@@ -140,7 +139,7 @@ def test_show_raises_when_unreachable_and_not_stored(session: Session, jira_api:
 
 def test_show_deletes_the_local_copy_of_a_ticket_gone_from_the_source(session: Session, jira_api: JiraApi) -> None:
     # GIVEN SAT-9 stored long ago, and gone from Jira since
-    _save_in_local_copy(session, new_ticket(key='SAT-9'), datetime.now(UTC) - WINDOW * 2)
+    TicketRepository(session).save(new_ticket(key='SAT-9'), datetime.now(UTC) - WINDOW * 2)
     cut = _service(session, jira_api)
 
     # WHEN
@@ -164,7 +163,7 @@ def test_show_resolves_the_key_to_its_source(
     for slug in ('jira', 'other'):
         for ticket_key in ('SAT-7', 'WEB-7'):
             stored = new_ticket(source=slug, key=ticket_key, space=ticket_key[:3])
-            _save_in_local_copy(session, stored, datetime.now(UTC))
+            TicketRepository(session).save(stored, datetime.now(UTC))
     cut = TicketsService(TWO_JIRAS, session, (), git_repository)
 
     # WHEN
@@ -191,7 +190,7 @@ def test_show_raises_for_a_key_that_doesnt_resolve(session: Session, key: str, m
 
 def test_show_gives_a_prefix_in_no_project_to_the_only_ticket_source(session: Session) -> None:
     # GIVEN jira as the only ticket source, with OPS-1 stored
-    _save_in_local_copy(session, new_ticket(key='OPS-1', space='OPS'), datetime.now(UTC))
+    TicketRepository(session).save(new_ticket(key='OPS-1', space='OPS'), datetime.now(UTC))
     cut = TicketsService(CONFIG, session, (), None)
 
     # WHEN
@@ -236,6 +235,49 @@ def test_search_searches_the_full_tickets_of_those_projects_and_statuses(session
     assert {hit.ticket.key for hit in hits} == {'SAT-8', 'SAT-10'}
 
 
+def test_list_tickets_lists_the_tickets_with_any_of_the_labels_matching_every_other_filter(session: Session) -> None:
+    # GIVEN
+    repository = TicketRepository(session)
+    repository.save(new_ticket(key='SAT-1', labels=('needs-refinement', 'backend')), datetime.now(UTC))
+    repository.save(new_ticket(key='SAT-2', labels=('Needs-Refinement',)), datetime.now(UTC))
+    repository.save(new_ticket(key='SAT-3', labels=('needs-refinement-later',)), datetime.now(UTC))
+    repository.save(new_ticket(key='SAT-4', status='Done', labels=('needs-refinement',)), datetime.now(UTC))
+    repository.save(new_ticket(key='SAT-5'), datetime.now(UTC))
+    repository.save(new_ticket(key='WEB-1', space='WEB', labels=('frontend',)), datetime.now(UTC))
+    cut = TicketsService(TWO_JIRAS, session, (), None)
+
+    # WHEN
+    tickets = cut.list_tickets(statuses=['To do'], labels=['needs-refinement', 'frontend'])
+
+    # THEN
+    assert [ticket.key for ticket in tickets] == ['SAT-1', 'SAT-2', 'WEB-1']
+
+
+def test_search_limits_the_tickets_with_any_of_the_labels_matching_every_other_filter(session: Session) -> None:
+    # GIVEN
+    repository = TicketRepository(session)
+    repository.save(
+        new_ticket(key='SAT-1', title='Rename the login button', labels=('Needs-Refinement',)), datetime.now(UTC)
+    )
+    repository.save(new_ticket(key='SAT-2', title='Move the login link', labels=('maintenance',)), datetime.now(UTC))
+    repository.save(
+        new_ticket(key='SAT-3', title='Login', description='Login fails.', status='Done', labels=('maintenance',)),
+        datetime.now(UTC),
+    )
+    repository.save(
+        new_ticket(key='SAT-4', title='Login', description='Login fails.', labels=('needs-refinement-later',)),
+        datetime.now(UTC),
+    )
+    repository.save(new_ticket(key='SAT-5', title='Login', description='Login fails.'), datetime.now(UTC))
+    cut = TicketsService(CONFIG, session, (), None, FakeEncoder)
+
+    # WHEN
+    hits = cut.search('login', statuses=['To do'], labels=['needs-refinement', 'maintenance'], limit=2)
+
+    # THEN
+    assert {hit.ticket.key for hit in hits} == {'SAT-1', 'SAT-2'}
+
+
 def test_create_creates_the_ticket_and_stores_it_as_the_source_has_it(session: Session, jira_api: JiraApi) -> None:
     # GIVEN
     cut = _service(session, jira_api)
@@ -255,7 +297,7 @@ def test_edit_writes_the_edit_and_stores_the_ticket_as_the_source_has_it(session
     cut = _service(session, jira_api)
     sat_7 = cut.show('SAT-7')
     assert sat_7
-    _save_in_local_copy(session, STORED_SAT_7, datetime.now(UTC) - WINDOW * 2)
+    TicketRepository(session).save(STORED_SAT_7, datetime.now(UTC) - WINDOW * 2)
 
     # WHEN
     cut.edit(replace(sat_7, title='Retry meteo imports'))
@@ -273,7 +315,7 @@ def test_edit_refreshes_the_local_copy_when_the_write_fails_partway(session: Ses
     cut = _service(session, jira_api)
     sat_7 = cut.show('SAT-7')
     assert sat_7
-    _save_in_local_copy(session, sat_7, datetime.now(UTC) - WINDOW * 2)
+    TicketRepository(session).save(sat_7, datetime.now(UTC) - WINDOW * 2)
     jira_api.rejecting.add('POST issueLink')
     edited = replace(sat_7, title='Retry meteo imports', links=(new_link(from_key='SAT-7', to_key='SAT-10'),))
 
@@ -329,7 +371,3 @@ def _service(
 
 def _sync(session: Session, jira_api: JiraApi) -> None:
     SyncService(CONFIG, session, (jira_source(jira_api),), ()).sync_tickets()
-
-
-def _save_in_local_copy(session: Session, ticket: Ticket, fetched_at: datetime) -> None:
-    TicketRepository(session).save(ticket, fetched_at)

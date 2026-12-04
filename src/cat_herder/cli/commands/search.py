@@ -18,6 +18,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     parser.add_argument('query', nargs='+', help='words to find, or what the ticket is about, in English')
     parser.add_argument('--project', action='append', default=[], help='a project slug; repeat for any of several')
     parser.add_argument('--status', action='append', default=[], help="a status's name; repeat for any of several")
+    parser.add_argument(
+        '--label', action='append', default=[], help="a ticket's label, ignoring case; repeat for any of several"
+    )
     parser.add_argument('--limit', type=_positive, default=10, help='how many tickets to show at most (default 10)')
     parser.add_argument('--force-fetch', action='store_true', help="fetch even within the source's window")
     parser.set_defaults(run=run)
@@ -40,7 +43,9 @@ def run(args: argparse.Namespace, config: Config, environ: Mapping[str, str], cw
         tickets_service = new_tickets_service(config, environ, session, cwd)
 
         sync_service.sync_tickets(args.force_fetch, args.project)
-        hits = tickets_service.search(' '.join(args.query), args.project, args.status, args.limit)
+        hits = tickets_service.search(
+            ' '.join(args.query), project_slugs=args.project, statuses=args.status, labels=args.label, limit=args.limit
+        )
     _print_hits(hits, shutil.get_terminal_size().columns if sys.stdout.isatty() else None)
     return 0
 

@@ -68,8 +68,11 @@ class TicketsService:
         sprint_name: str | None = None,
         assignee_slug: str | None = None,
         updated_since: datetime | None = None,
+        labels: Sequence[str] = (),
     ) -> list[Ticket]:
-        """The full tickets in the local copy matching every filter given, sorted by key."""
+        """The full tickets in the local copy matching every filter given, sorted by key.
+        Labels match whole, ignoring case, and a ticket matches with any of them.
+        """
         origins = self._config.ticket_origins(project_slugs)
         tickets = self._ticket_repository.find(
             origins,
@@ -77,6 +80,7 @@ class TicketsService:
             sprint_name=sprint_name,
             assignee_by_source=self._assignee_by_source(assignee_slug) if assignee_slug else None,
             updated_since=updated_since,
+            labels=labels,
         )
         return sorted(tickets, key=lambda ticket: key_order(ticket.key))
 
@@ -85,6 +89,7 @@ class TicketsService:
         query: str,
         project_slugs: Sequence[str] = (),
         statuses: Sequence[str] = (),
+        labels: Sequence[str] = (),
         limit: int = 10,
     ) -> list['SearchHit']:
         """The full tickets in the local copy matching the query by any of its words or related to it in meaning, best
@@ -97,13 +102,15 @@ class TicketsService:
             query: words to find, or a description of what the ticket is about.
             project_slugs: the projects to search. Empty searches every project.
             statuses: the statuses the tickets must have one of. Empty takes any.
+            labels: the labels the tickets must have one of, matched whole, ignoring case. Empty takes any.
             limit: how many tickets to return at most.
         """
         # Imported here, as numpy and the tokenizers take longer to import than most commands take to run.
         from cat_herder.embeddings.encoder import load_encoder
         from cat_herder.services.search_service import SearchService
 
-        tickets = self._ticket_repository.find(self._config.ticket_origins(project_slugs), statuses=statuses)
+        origins = self._config.ticket_origins(project_slugs)
+        tickets = self._ticket_repository.find(origins, statuses=statuses, labels=labels)
         search = SearchService(self._session, self._load_encoder or partial(load_encoder, self._config.data_dir))
         return search.search(query, tickets, limit)
 

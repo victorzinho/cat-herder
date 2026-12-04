@@ -18,6 +18,7 @@
 - New `uncommitted` in a Jira source: tickets outside the sprint goal, by priority, label or custom field. Sprint
   reports show them apart, and fill spare capacity with them, but never list them as work that won't fit.
 - Toggl entries name their sprint with a tag equal to its name, ignoring case.
+- New `--label` on `list` and `search`: the tickets with any of the labels given, ignoring case.
 
 ## 0.1.0
 

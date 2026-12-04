@@ -37,6 +37,16 @@ def test_search_keeps_to_the_statuses_and_limit_given(capsys: pytest.CaptureFixt
     assert capsys.readouterr().out == 'SAT-10  Done  Alert on failed imports\n'
 
 
+def test_search_keeps_to_the_labels_given(capsys: pytest.CaptureFixture[str]):
+    # WHEN
+    exit_code = main(['search', 'imports', '--label', 'frontend', '--label', 'Backend'])
+
+    # THEN
+    assert exit_code == 0
+    ticket_lines = [line for line in capsys.readouterr().out.splitlines() if not line.startswith(' ')]
+    assert [line.split()[0] for line in ticket_lines] == ['SAT-7']
+
+
 def test_search_searches_by_words_only_with_a_warning_without_the_model(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ):

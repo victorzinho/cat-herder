@@ -3,7 +3,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Column, ForeignKey, Integer, Table, UniqueConstraint, and_, delete, false, or_, select
+from sqlalchemy import (
+    Column,
+    ForeignKey,
+    Integer,
+    Table,
+    UniqueConstraint,
+    and_,
+    delete,
+    exists,
+    false,
+    func,
+    or_,
+    select,
+)
 from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from cat_herder.domain.config import TicketOrigin
@@ -154,8 +167,11 @@ class TicketRepository:
         sprint_name: str | None = None,
         assignee_by_source: Mapping[str, str] | None = None,
         updated_since: datetime | None = None,
+        labels: Collection[str] = (),
     ) -> list[Ticket]:
-        """The full tickets in those spaces that match every criterion given."""
+        """The full tickets in those spaces that match every criterion given. Labels match whole, ignoring ASCII case,
+        and a ticket matches with any of them.
+        """
         query = select(TicketRow).where(
             TicketRow.fetched_at.is_not(None),
             or_(false(), *(and_(TicketRow.source == each.source, TicketRow.space == each.space) for each in origins)),
@@ -172,6 +188,11 @@ class TicketRepository:
             query = query.where(or_(false(), *assigned))
         if updated_since:
             query = query.where(TicketRow.updated >= updated_since)
+        if labels:
+            ticket_labels = func.json_each(TicketRow.labels).table_valued('value')
+            lowered = {label.lower() for label in labels}
+            labelled = exists().select_from(ticket_labels).where(func.lower(ticket_labels.c.value).in_(lowered))
+            query = query.where(labelled)
         return [self._ticket(row) for row in self._session.scalars(query)]
 
     def delete(self, source: str, key: str) -> None:

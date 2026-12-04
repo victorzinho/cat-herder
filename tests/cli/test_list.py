@@ -16,6 +16,15 @@ def test_list_prints_the_matching_tickets(capsys: pytest.CaptureFixture[str]) ->
     assert capsys.readouterr().out == (RESOURCES / 'list-sat.yaml').read_text()
 
 
+def test_list_takes_a_label_as_its_only_filter(capsys: pytest.CaptureFixture[str]):
+    # WHEN
+    exit_code = main(['list', '--label', 'nonexistent'])
+
+    # THEN
+    assert exit_code == 0
+    assert capsys.readouterr().out == '[]\n'
+
+
 @pytest.mark.parametrize(('args', 'error'), [
     pytest.param([], 'give at least one filter', id='no-filter'),
     pytest.param(['--project', 'sat', '--project', 'nope'], 'not configured projects: nope', id='unknown-project'),
