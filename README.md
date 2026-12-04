@@ -37,6 +37,7 @@ sources:
     access: read-only
     fetch_window_seconds: 900
     history_from: 2026-01-01T00:00:00+01:00
+    sprint_tag_pattern: 'Sprint \d+'
     credentials: {token: {env: TOGGL_TOKEN}}
 
 repositories:
@@ -49,13 +50,20 @@ projects:
     repositories: [web]
 ```
 
-- `data_dir`: where the tool keeps its local copy of what it reads, any attachments you download, and the model `search` downloads from Hugging Face the first time it runs (22 MB).
-- `fetch_window_seconds`: how long the tool trusts that copy before asking the source again. Toggl's is longer because its API quota is small.
+- `data_dir`: where the tool keeps its local copy of what it reads, any attachments you download,
+   and the model `search` downloads from Hugging Face the first time it runs (22 MB).
+- `fetch_window_seconds`: how long the tool trusts that copy before asking the source again.
+   Toggl's is longer because its API quota is small.
 - `done_statuses`: which of your Jira's statuses count as done.
 - `blocking_relation`: your Jira's wording for "A blocks B". Sprint reports use it to show blocked tickets.
 - `fields`: where your Jira keeps points and sprints. These IDs are different in every Jira.
 - `history_from`: how far back to read Toggl entries.
-- `credentials`: where to read each credential: `{env: NAME}` for an environment variable, or `{command: ...}` for a command that prints it, such as your secret store's. They're read only when the tool contacts the source.
+- `sprint_tag_pattern`: which Toggl tags name a sprint, as a regular expression the whole tag matches (ignoring case).
+   An entry tagged with a sprint's name, counts in that sprint whatever its dates.
+   **Never delete a sprint's tag, and rename it along with its sprint**: an entry whose tag is gone or no longer
+   matches stops counting in that sprint.
+- `credentials`: where to read each credential: `{env: NAME}` for an environment variable, or `{command: ...}`
+  for a command that prints it, such as your secret store's. They're read only when the tool contacts the source.
 
 The tool won't run without a config. To keep it somewhere else, point `CAT_HERDER_CONFIG` at it. [config.example.yaml](docs/config.example.yaml) shows every option.
 

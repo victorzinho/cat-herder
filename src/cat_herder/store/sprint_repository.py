@@ -83,10 +83,6 @@ class SprintRepository:
         )
         return [sprint_to_domain(row) for row in self._session.scalars(query.order_by(*order))]
 
-    def exists(self, name: str) -> bool:
-        """Whether a sprint with that name is stored, in any source."""
-        return self._session.scalars(select(SprintRow.id).where(SprintRow.name == name)).first() is not None
-
     def get_last_sync(self, source: str) -> datetime | None:
         """When the source's sprints were last synced, or None if they never were."""
         row = self._session.get(SprintSyncRow, source)

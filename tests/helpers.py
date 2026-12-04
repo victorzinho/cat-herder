@@ -2,7 +2,7 @@ import re
 import zlib
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -41,6 +41,11 @@ def parse(value: str) -> datetime:
     return parsed
 
 
+def days_ago(days: int) -> datetime:
+    """Noon UTC, that many days before today."""
+    return datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=days)
+
+
 def august(day: int) -> datetime:
     """That day of August 2026, at 09:00 UTC, as for the other months."""
     return parse(f'2026-08-{day:02}T09:00:00Z')
@@ -67,6 +72,16 @@ def new_sprint(**overrides: Any) -> Sprint:
         start=parse('2026-10-01T09:00:00Z'),
         planned_end=parse('2026-10-15T09:00:00Z'),
     ), **overrides)
+
+
+def new_project(
+    slug: str, ticket_space: str | None, ticket_source: str = 'jira', time_spaces: tuple[str, ...] | None = None
+) -> Project:
+    return Project(
+        slug=slug,
+        tickets=TicketOrigin(source=ticket_source, space=ticket_space) if ticket_space is not None else None,
+        time=TimeOrigin(source='toggl', spaces=time_spaces) if time_spaces is not None else None,
+    )
 
 
 def new_comment(**overrides: Any) -> Comment:

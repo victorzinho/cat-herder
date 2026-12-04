@@ -44,11 +44,6 @@ TWO_JIRAS = replace(
 )
 
 
-@pytest.fixture
-def jira_api() -> JiraApi:
-    return JiraApi()
-
-
 def test_show_fetches_and_stores_a_ticket_not_stored(session: Session, jira_api: JiraApi) -> None:
     # GIVEN
     cut = _service(session, jira_api)

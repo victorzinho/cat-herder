@@ -1,4 +1,4 @@
-# A misspelled Jira option, and a Toggl date that doesn't exist.
+# A misspelled Jira option, and a Toggl date that doesn't exist and an invalid pattern.
 data_dir: /data
 sources:
   jira:
@@ -15,6 +15,7 @@ sources:
     access: read-only
     fetch_window_seconds: 900
     history_from: 2026-01-01
+    sprint_tag_pattern: 'All Sprint ('
     credentials: {token: {env: TOGGL_TOKEN, command: pass show toggl/token}}
 projects:
   sat:

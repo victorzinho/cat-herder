@@ -21,6 +21,7 @@ sources:
     access: read-only
     fetch_window_seconds: 900
     history_from: '2026-01-01T00:00:00Z'
+    sprint_tag_pattern: 'All Sprint \d+'
     credentials: {token: {env: TOGGL_TOKEN}}
 people:
   ana:

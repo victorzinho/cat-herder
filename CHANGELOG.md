@@ -17,6 +17,7 @@
 - `list --sprint` takes only a sprint's name: `current` no longer stands for the sprint in progress.
 - New `uncommitted` in a Jira source: tickets outside the sprint goal, by priority, label or custom field. Sprint
   reports show them apart, and fill spare capacity with them, but never list them as work that won't fit.
+- Toggl entries name their sprint with a tag equal to its name, ignoring case.
 
 ## 0.1.0
 

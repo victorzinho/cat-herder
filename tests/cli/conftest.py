@@ -10,16 +10,6 @@ from tests.jira_api import JiraApi
 from tests.toggl_api import TOGGL_HOST, TogglApi
 
 
-@pytest.fixture
-def jira_api() -> JiraApi:
-    return JiraApi()
-
-
-@pytest.fixture
-def toggl_api() -> TogglApi:
-    return TogglApi()
-
-
 @pytest.fixture(autouse=True)
 def cli_environment(jira_api: JiraApi, toggl_api: TogglApi, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every CLI test runs against jira_api and toggl_api behind httpx's transport, with the CLI's credentials, in a

@@ -155,6 +155,7 @@ class TogglSourceConfig(TimeSourceConfig):
     type: ClassVar[str] = 'toggl'
     workspace: int
     token: Credential
+    sprint_tag_pattern: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

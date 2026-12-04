@@ -141,6 +141,7 @@ def _source(slug: str, source: dict[str, Any]) -> SourceConfig:
         workspace=source['workspace'],
         history_from=datetime.fromisoformat(source['history_from']),
         token=_credential(source['credentials']['token']),
+        sprint_tag_pattern=source.get('sprint_tag_pattern'),
     )
 
 
@@ -252,14 +253,17 @@ def _source_document(source: SourceConfig) -> dict[str, Any]:
         )
         return document
     if isinstance(source, TogglSourceConfig):
-        return {
+        document = {
             'type': source.type,
             'workspace': source.workspace,
             'access': source.access.value,
             'fetch_window_seconds': source.fetch_window_seconds,
             'history_from': timestamp(source.history_from),
-            'credentials': Flow(token=_credential_document(source.token)),
         }
+        if source.sprint_tag_pattern:
+            document['sprint_tag_pattern'] = source.sprint_tag_pattern
+        document['credentials'] = Flow(token=_credential_document(source.token))
+        return document
     raise TypeError(f'unknown kind of source: {type(source).__name__}')
 
 

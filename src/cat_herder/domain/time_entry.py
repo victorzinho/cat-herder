@@ -14,6 +14,7 @@ class TimeEntryFlag(StrEnum):
     """Why the ticket or sprint an entry referred to was dropped."""
 
     SEVERAL_TICKETS = 'several tickets'
+    SEVERAL_SPRINTS = 'several sprints'
     TICKET_IN_OTHER_PROJECT = 'ticket in another project'
     TICKET_NOT_FOUND = 'ticket not found'
     SPRINT_NOT_FOUND = 'sprint not found'

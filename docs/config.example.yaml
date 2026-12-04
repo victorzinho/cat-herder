@@ -60,6 +60,9 @@ sources:
     fetch_window_seconds: 900
     # Date the first fetch starts from. Earlier entries are never fetched.
     history_from: 2026-01-01T00:00:00+01:00
+    # Optional. Regex a tag must fully match to name a sprint. An entry with one such tag equal to a
+    # sprint's name, ignoring case, counts in that sprint. Without it, no tag names a sprint.
+    sprint_tag_pattern: 'All Sprint \d+'
     credentials:
       token: {env: TOGGL_TOKEN}
 

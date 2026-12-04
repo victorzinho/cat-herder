@@ -201,6 +201,12 @@ $defs:
         type: string
         format: date-time
         description: Date the first fetch starts from. Earlier entries are never fetched.
+      sprint_tag_pattern:
+        type: string
+        format: regex
+        description: >-
+          Regex a tag must fully match to name a sprint. An entry with one such tag equal to a
+          sprint's name, ignoring case, counts in that sprint. Without it, no tag names a sprint.
       credentials:
         type: object
         additionalProperties: false

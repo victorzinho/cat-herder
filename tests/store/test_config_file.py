@@ -90,6 +90,7 @@ def test_load_config_builds_the_docs_example() -> None:
                 workspace=123,
                 history_from=parse('2026-01-01T00:00:00+01:00'),
                 token=EnvCredential(name='TOGGL_TOKEN'),
+                sprint_tag_pattern=r'All Sprint \d+',
             ),
         ),
         people=(
@@ -134,6 +135,7 @@ def test_load_config_builds_the_docs_example() -> None:
                 "$.sources.toggl.credentials.token: {'env': 'TOGGL_TOKEN', 'command': 'pass show toggl/token'} is not "
                 'valid under any of the given schemas',
                 "$.sources.toggl.history_from: '2026-01-01' is not a 'date-time'",
+                "$.sources.toggl.sprint_tag_pattern: 'All Sprint (' is not a 'regex'",
             ],
             id='errors inside sources',
         ),

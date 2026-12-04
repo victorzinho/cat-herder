@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -147,12 +147,12 @@ class SyncService:
             synced_at = last_sync.synced_at if last_sync else None
             try:
                 # walk time entries in source's max_fetch_days batches
-                ticket_spaces = {project.tickets.space for project in self._config.projects if project.tickets}
+                sprint_names = [sprint.name for sprint in self._sprint_repository.find()]
                 source = self._time_source_by_slug[origin.source]
                 while start < now:
                     end = min(start + timedelta(days=source.max_fetch_days), now)
-                    entries = source.fetch_time_entries(origin.spaces, start, end, ticket_spaces)
-                    entries = [self._validated(entry) for entry in entries]
+                    entries = source.fetch_time_entries(origin.spaces, start, end)
+                    entries = [self._validated(entry, sprint_names) for entry in entries]
                     self._time_entry_repository.replace(origin, start, end, entries)
                     start = end
                 sync = TimeSourceSync(resume_from=now - timedelta(days=REFRESH_DAYS), synced_at=now)
@@ -162,7 +162,7 @@ class SyncService:
             except SourceError as error:
                 warn_local_copy(origin.source, 'failed', 'its time entries', synced_at, error, plural=True)
 
-    def _validated(self, entry: TimeEntry) -> TimeEntry:
+    def _validated(self, entry: TimeEntry, sprint_names: Collection[str]) -> TimeEntry:
         project = self._config.project_of_time_entry(entry)
         assert project
         ticket_key, sprint, flags = entry.ticket_key, entry.sprint, set(entry.flags)
@@ -170,7 +170,15 @@ class SyncService:
         if ticket_key:
             tickets = project.tickets
             if not tickets or ticket_key.rpartition('-')[0] != tickets.space:
-                flags.add(TimeEntryFlag.TICKET_IN_OTHER_PROJECT)
+                try:
+                    # flag the project in the time entry only if it exists somewhere
+                    next(
+                        project for project in self._config.projects
+                        if project.tickets and project.tickets.space == ticket_key.rpartition('-')[0]
+                    )
+                    flags.add(TimeEntryFlag.TICKET_IN_OTHER_PROJECT)
+                except StopIteration:
+                    ...
                 ticket_key = None
             elif (
                 self._ticket_space_sync_repository.get_last_sync(tickets.source, tickets.space) and
@@ -179,9 +187,8 @@ class SyncService:
                 flags.add(TimeEntryFlag.TICKET_NOT_FOUND)
                 ticket_key = None
 
-        if sprint and not self._sprint_repository.exists(sprint):
-            flags.add(TimeEntryFlag.SPRINT_NOT_FOUND)
-            sprint = None
+        if sprint:
+            sprint = next((sprint_name for sprint_name in sprint_names if sprint_name.lower() == sprint.lower()), None)
         return replace(entry, ticket_key=ticket_key, sprint=sprint, flags=frozenset(flags))
 
 
